@@ -1,0 +1,384 @@
+---
+title: "Stripe"
+description: "Main entry-point client class for the Stripe Android SDK."
+---
+
+The `Stripe` class is the primary entry point for the Stripe Android SDK. Instantiate it once with your publishable key and use it to confirm intents, create payment methods, and create tokens.
+
+```kotlin
+import com.stripe.android.Stripe
+
+val stripe = Stripe(context, publishableKey = "pk_test_...")
+```
+
+<Note>
+  You can also use `PaymentConfiguration.init()` once in your `Application.onCreate()` and let other
+  SDK components read the key automatically, avoiding the need to pass the key everywhere.
+</Note>
+
+## Constructor
+
+```kotlin
+Stripe(
+    context: Context,
+    publishableKey: String,
+    stripeAccountId: String? = null,
+    enableLogging: Boolean = false,
+    betas: Set<StripeApiBeta> = emptySet()
+)
+```
+
+<ParamField path="context" type="Context" required>
+  Activity or application context.
+</ParamField>
+
+<ParamField path="publishableKey" type="String" required>
+  Your publishable API key from the [Stripe Dashboard](https://dashboard.stripe.com/apikeys).
+</ParamField>
+
+<ParamField path="stripeAccountId" type="String?">
+  Optional Stripe Connect account ID. When set, all requests are made on behalf of that connected
+  account via the `Stripe-Account` header.
+</ParamField>
+
+<ParamField path="enableLogging" type="Boolean">
+  Enable verbose logging in the SDK. Disabled by default. Disable in production. Logs are accessible
+  via `adb logcat -s StripeSdk`.
+</ParamField>
+
+<ParamField path="betas" type="Set<StripeApiBeta>">
+  Optional set of beta flags to pass to the Stripe API. You must be enrolled in the corresponding
+  beta program or requests will fail.
+</ParamField>
+
+---
+
+## Companion properties
+
+<ResponseField name="advancedFraudSignalsEnabled" type="Boolean">
+  Controls whether additional device data is sent to Stripe for fraud prevention. Defaults to
+  `true`. Disabling this reduces Stripe's ability to protect your business from fraudulent
+  payments.
+
+  ```kotlin
+  Stripe.advancedFraudSignalsEnabled = false
+  ```
+</ResponseField>
+
+---
+
+## PaymentIntents
+
+### confirmPayment
+
+Confirm and, if necessary, authenticate a `PaymentIntent`. Used for the
+[automatic confirmation](https://stripe.com/docs/payments/payment-intents/quickstart#automatic-confirmation-flow) flow.
+Must be called from the UI thread.
+
+<Tabs>
+  <Tab title="Activity">
+    ```kotlin
+    stripe.confirmPayment(
+        activity = this,
+        confirmPaymentIntentParams = ConfirmPaymentIntentParams.createWithPaymentMethodId(
+            paymentMethodId = "pm_...",
+            clientSecret = "pi_..._secret_..."
+        )
+    )
+    ```
+
+    <ParamField path="activity" type="ComponentActivity" required>
+      The activity launching the payment authentication flow.
+    </ParamField>
+    <ParamField path="confirmPaymentIntentParams" type="ConfirmPaymentIntentParams" required>
+      Parameters used to confirm the `PaymentIntent`.
+    </ParamField>
+    <ParamField path="stripeAccountId" type="String?">
+      Optional Connect account override. Defaults to the value passed at construction.
+    </ParamField>
+  </Tab>
+  <Tab title="Fragment">
+    ```kotlin
+    stripe.confirmPayment(
+        fragment = this,
+        confirmPaymentIntentParams = params
+    )
+    ```
+
+    <ParamField path="fragment" type="Fragment" required>
+      The fragment launching the payment authentication flow.
+    </ParamField>
+    <ParamField path="confirmPaymentIntentParams" type="ConfirmPaymentIntentParams" required>
+      Parameters used to confirm the `PaymentIntent`.
+    </ParamField>
+    <ParamField path="stripeAccountId" type="String?">
+      Optional Connect account override.
+    </ParamField>
+  </Tab>
+</Tabs>
+
+### handleNextActionForPayment
+
+Handle the `next_action` for a previously confirmed `PaymentIntent`. Used for the
+[manual confirmation](https://stripe.com/docs/payments/accept-a-payment-synchronously) flow.
+
+```kotlin
+stripe.handleNextActionForPayment(
+    activity = this,
+    clientSecret = "pi_..._secret_..."
+)
+```
+
+<ParamField path="activity" type="ComponentActivity" required>
+  The activity launching the authentication flow. Also accepts `Fragment`.
+</ParamField>
+
+<ParamField path="clientSecret" type="String" required>
+  The `client_secret` of a confirmed `PaymentIntent`.
+</ParamField>
+
+<ParamField path="stripeAccountId" type="String?">
+  Optional Connect account override.
+</ParamField>
+
+### retrievePaymentIntent
+
+Retrieve a `PaymentIntent` asynchronously.
+
+```kotlin
+stripe.retrievePaymentIntent(
+    clientSecret = "pi_..._secret_...",
+    callback = object : ApiResultCallback<PaymentIntent> {
+        override fun onSuccess(result: PaymentIntent) { /* use result */ }
+        override fun onError(e: Exception) { /* handle error */ }
+    }
+)
+```
+
+<ParamField path="clientSecret" type="String" required>
+  The client secret of the `PaymentIntent` to retrieve.
+</ParamField>
+
+<ParamField path="stripeAccountId" type="String?">
+  Optional Connect account override.
+</ParamField>
+
+<ParamField path="expand" type="List<String>">
+  Optional list of keys to expand on the returned object.
+</ParamField>
+
+<ParamField path="callback" type="ApiResultCallback<PaymentIntent>" required>
+  Receives the result or an error.
+</ParamField>
+
+<Note>
+  A synchronous variant `retrievePaymentIntentSynchronous` is also available but must be called off
+  the main thread.
+</Note>
+
+### onPaymentResult
+
+Call from `Activity.onActivityResult` to handle the result of a `confirmPayment` or
+`handleNextActionForPayment` call.
+
+```kotlin
+override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+    super.onActivityResult(requestCode, resultCode, data)
+    stripe.onPaymentResult(
+        requestCode,
+        data,
+        object : ApiResultCallback<PaymentIntentResult> {
+            override fun onSuccess(result: PaymentIntentResult) {
+                val intent = result.intent
+                if (intent.status == StripeIntent.Status.Succeeded) {
+                    // payment succeeded
+                }
+            }
+            override fun onError(e: Exception) { /* handle error */ }
+        }
+    )
+}
+```
+
+---
+
+## SetupIntents
+
+### confirmSetupIntent
+
+Confirm and, if necessary, authenticate a `SetupIntent`.
+
+```kotlin
+stripe.confirmSetupIntent(
+    activity = this,
+    confirmSetupIntentParams = ConfirmSetupIntentParams.create(
+        paymentMethodId = "pm_...",
+        clientSecret = "seti_..._secret_..."
+    )
+)
+```
+
+<ParamField path="activity" type="ComponentActivity" required>
+  The activity or fragment launching the authentication flow.
+</ParamField>
+
+<ParamField path="confirmSetupIntentParams" type="ConfirmSetupIntentParams" required>
+  Parameters used to confirm the `SetupIntent`.
+</ParamField>
+
+<ParamField path="stripeAccountId" type="String?">
+  Optional Connect account override.
+</ParamField>
+
+### retrieveSetupIntent
+
+Retrieve a `SetupIntent` asynchronously.
+
+```kotlin
+stripe.retrieveSetupIntent(
+    clientSecret = "seti_..._secret_...",
+    callback = object : ApiResultCallback<SetupIntent> {
+        override fun onSuccess(result: SetupIntent) { /* use result */ }
+        override fun onError(e: Exception) { /* handle error */ }
+    }
+)
+```
+
+<ParamField path="clientSecret" type="String" required>
+  The client secret of the `SetupIntent` to retrieve.
+</ParamField>
+
+<ParamField path="stripeAccountId" type="String?">
+  Optional Connect account override.
+</ParamField>
+
+<ParamField path="expand" type="List<String>">
+  Optional list of keys to expand on the returned object.
+</ParamField>
+
+<ParamField path="callback" type="ApiResultCallback<SetupIntent>" required>
+  Receives the result or an error.
+</ParamField>
+
+---
+
+## PaymentMethods
+
+### createPaymentMethod
+
+Create a `PaymentMethod` asynchronously.
+
+```kotlin
+val cardParams = PaymentMethodCreateParams.create(
+    card = PaymentMethodCreateParams.Card(
+        number = "4242424242424242",
+        expiryMonth = 12,
+        expiryYear = 2026,
+        cvc = "123"
+    )
+)
+
+stripe.createPaymentMethod(
+    paymentMethodCreateParams = cardParams,
+    callback = object : ApiResultCallback<PaymentMethod> {
+        override fun onSuccess(result: PaymentMethod) {
+            // send result.id to your server
+        }
+        override fun onError(e: Exception) { /* handle error */ }
+    }
+)
+```
+
+<ParamField path="paymentMethodCreateParams" type="PaymentMethodCreateParams" required>
+  Parameters describing the payment method to create.
+</ParamField>
+
+<ParamField path="idempotencyKey" type="String?">
+  Optional idempotency key. See [Idempotent Requests](https://stripe.com/docs/api/idempotent_requests).
+</ParamField>
+
+<ParamField path="stripeAccountId" type="String?">
+  Optional Connect account override.
+</ParamField>
+
+<ParamField path="callback" type="ApiResultCallback<PaymentMethod>" required>
+  Receives the created `PaymentMethod` or an error.
+</ParamField>
+
+---
+
+## Tokens
+
+### createCardToken
+
+Create a card `Token` asynchronously. Prefer `createPaymentMethod` for new integrations.
+
+```kotlin
+stripe.createCardToken(
+    cardParams = CardParams(
+        number = "4242424242424242",
+        expMonth = 12,
+        expYear = 2026,
+        cvc = "123"
+    ),
+    callback = object : ApiResultCallback<Token> {
+        override fun onSuccess(result: Token) {
+            // send result.id to your server
+        }
+        override fun onError(e: Exception) { /* handle error */ }
+    }
+)
+```
+
+<ParamField path="cardParams" type="CardParams" required>
+  Card details to tokenize.
+</ParamField>
+
+<ParamField path="idempotencyKey" type="String?">
+  Optional idempotency key.
+</ParamField>
+
+<ParamField path="stripeAccountId" type="String?">
+  Optional Connect account override.
+</ParamField>
+
+<ParamField path="callback" type="ApiResultCallback<Token>" required>
+  Receives the created `Token` or an error.
+</ParamField>
+
+### createBankAccountToken
+
+Create a bank account `Token` asynchronously.
+
+```kotlin
+stripe.createBankAccountToken(
+    bankAccountTokenParams = BankAccountTokenParams(
+        country = "US",
+        currency = "usd",
+        accountNumber = "000123456789",
+        routingNumber = "110000000",
+        accountHolderName = "Jane Doe",
+        accountHolderType = BankAccountTokenParams.Type.Individual
+    ),
+    callback = object : ApiResultCallback<Token> {
+        override fun onSuccess(result: Token) { /* use result.id */ }
+        override fun onError(e: Exception) { /* handle error */ }
+    }
+)
+```
+
+<ParamField path="bankAccountTokenParams" type="BankAccountTokenParams" required>
+  Bank account details to tokenize.
+</ParamField>
+
+<ParamField path="idempotencyKey" type="String?">
+  Optional idempotency key.
+</ParamField>
+
+<ParamField path="stripeAccountId" type="String?">
+  Optional Connect account override.
+</ParamField>
+
+<ParamField path="callback" type="ApiResultCallback<Token>" required>
+  Receives the created `Token` or an error.
+</ParamField>

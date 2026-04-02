@@ -1,0 +1,281 @@
+---
+title: 'Migration Guide'
+description: 'Step-by-step instructions for upgrading the Stripe Android SDK between major versions.'
+---
+
+This guide covers breaking changes introduced in recent major versions of the Stripe Android SDK. Follow the section that matches the version you are migrating from.
+
+## Migrating to v23.0.0
+
+v23.0.0 raises the minimum SDK version and updates Kotlin and tooling dependencies.
+
+<Warning>
+  **Breaking change:** The SDK now requires Android 6.0+ (API level 23). Devices running Android 5.x (API 21–22) are no longer supported.
+</Warning>
+
+### Dependency updates
+
+Update your `build.gradle` files to meet the new minimum requirements:
+
+```groovy app/build.gradle
+android {
+    compileSdk 36
+    defaultConfig {
+        minSdk 23
+        targetSdk 36
+    }
+}
+```
+
+```groovy project build.gradle
+plugins {
+    id 'com.android.application' version '8.13.2' apply false
+}
+```
+
+```groovy gradle-wrapper.properties
+distributionUrl=https\://services.gradle.org/distributions/gradle-9.3.1-all.zip
+```
+
+| Requirement | Previous | v23.0.0 |
+|---|---|---|
+| `minSdkVersion` | 21 | **23** |
+| `compileSdkVersion` | 35 | **36** |
+| `targetSdkVersion` | 35 | **36** |
+| Kotlin | 2.1.10 | **2.3.10** |
+| Android Gradle Plugin | 8.13.1 | **8.13.2** |
+| Gradle | — | **9.3.1** |
+
+No API-level code changes are required when migrating to v23.0.0.
+
+---
+
+## Migrating to v22.0.0
+
+v22.0.0 introduces several breaking changes. Work through each section below that applies to your integration.
+
+### 1. Sofort removed
+
+<Warning>
+  **Breaking change:** Sofort has been removed from the SDK. You must migrate to SEPA Debit or another EU payment method.
+</Warning>
+
+Sofort is no longer accepted as a payment method type. See the [Stripe documentation](https://docs.stripe.com/payments/sofort/replace) for migration options. SEPA Debit is the recommended replacement for existing Sofort users.
+
+### 2. Giropay removed
+
+<Warning>
+  **Breaking change:** Giropay has been removed from the SDK.
+</Warning>
+
+Giropay is no longer available. Remove any Giropay-specific payment method types or filters from your integration. See the [Stripe support article](https://support.stripe.com/questions/availability-of-giropay-june-2024-update) for details.
+
+### 3. CardParams removed from CardWidget
+
+<Warning>
+  **Breaking change:** The legacy `cardParams` API on `CardWidget` has been removed. Use `paymentMethodCreateParams` instead.
+</Warning>
+
+Stripe recommends creating PaymentMethods rather than tokens. PaymentMethods provide a unified API, simplified lifecycle management, and better error handling.
+
+```kotlin Before and after: creating a PaymentMethod from CardWidget
+// before - creating tokens with CardParams
+val cardParams = cardWidget.cardParams
+val token = stripe.createCardToken(cardParams)
+
+// after - creating payment methods with PaymentMethodCreateParams
+val params = cardWidget.paymentMethodCreateParams
+val paymentMethod = stripe.createPaymentMethod(params)
+```
+
+<Info>
+  See [Transitioning from Source and Tokens to PaymentMethod](https://docs.stripe.com/payments/payment-methods/transitioning) for a full comparison.
+</Info>
+
+### 4. Deprecated Google Pay APIs removed
+
+<Warning>
+  **Breaking change:** `GooglePayPaymentMethodLauncherContract` and the deprecated `rememberLauncher()` methods have been removed.
+</Warning>
+
+Use the direct launcher constructors or Compose-specific `remember` functions instead.
+
+```kotlin Before and after: Google Pay launcher
+// before
+rememberLauncher(config, readyCallback, resultCallback)
+GooglePayPaymentMethodLauncherContract.Args(config, currency, amount)
+
+// after — in an Activity
+GooglePayPaymentMethodLauncher(activity, config, readyCallback, resultCallback)
+GooglePayLauncher(activity, config, readyCallback, resultCallback)
+
+// after — in a Fragment
+GooglePayPaymentMethodLauncher(fragment, config, readyCallback, resultCallback)
+GooglePayLauncher(fragment, config, readyCallback, resultCallback)
+
+// after — in Jetpack Compose
+rememberGooglePayPaymentMethodLauncher(config, readyCallback, resultCallback)
+rememberGooglePayLauncher(config, readyCallback, resultCallback)
+```
+
+### 5. PrimaryButtonShape constructor change
+
+<Warning>
+  **Breaking change:** The `PrimaryButtonShape` constructor that accepted raw `Float` values for `cornerRadiusDp` and `borderStrokeWidthDp` has been removed.
+</Warning>
+
+Use the `@DimenRes` constructor and define your dimensions in a resource file.
+
+```kotlin Before and after: PrimaryButtonShape
+// before
+val shape = PrimaryButtonShape(
+    context = context,
+    cornerRadiusDp = 8,
+    borderStrokeWidthDp = 2
+)
+
+// after — use @DimenRes constructor
+val shape = PrimaryButtonShape(
+    context = context,
+    cornerRadiusRes = R.dimen.button_corner_radius,
+    borderStrokeWidthRes = R.dimen.button_border_width,
+    heightRes = R.dimen.button_height
+)
+```
+
+### 6. Data class `copy()` and destructuring removed
+
+<Warning>
+  **Breaking change:** Public SDK classes are no longer Kotlin `data` classes. `copy()` and destructuring no longer work.
+</Warning>
+
+Use builder APIs or direct property access instead.
+
+```kotlin Before and after: PaymentSheet.Configuration
+// before — using copy()
+val newConfig = config.copy(merchantDisplayName = "New Name")
+
+// before — using destructuring
+val (id, type, card) = paymentMethod
+
+// after — use the builder pattern
+val newConfig = PaymentSheet.Configuration.Builder()
+    .merchantDisplayName("New Name")
+    .customer(config.customer)
+    .build()
+
+// after — access properties directly
+val id = paymentMethod.id
+val type = paymentMethod.type
+val card = paymentMethod.card
+```
+
+### 7. Overriding a subset of appearance colors
+
+<Warning>
+  **Breaking change:** `copy()` can no longer be used to override a subset of `PaymentSheet.Colors` or related classes.
+</Warning>
+
+Use the new builder pattern with `.light()` or `.dark()` factory methods to start from the SDK defaults.
+
+```kotlin Before and after: Colors builder
+// before — using copy() to override specific colors
+return PaymentSheet.Appearance(
+    colorsLight = PaymentSheet.Colors.defaultLight.copy(
+        primary = yourBrandColor,
+        surface = yourBackgroundColor,
+        onSurface = yourTextColor,
+        error = yourErrorColor,
+    ),
+    ...
+)
+
+// after — using Builder.light() to start with defaults
+return PaymentSheet.Appearance.Builder()
+    .colorsLight(
+        PaymentSheet.Colors.Builder.light()
+            .primary(yourBrandColor)
+            .surface(yourBackgroundColor)
+            .onSurface(yourTextColor)
+            .error(yourErrorColor)
+            .build()
+    )
+    .build()
+```
+
+The same pattern applies to:
+- `PaymentSheet.PrimaryButtonColors`
+- `PaymentSheet.Appearance.Embedded.RowStyle.FlatWithRadio.Colors`
+- `PaymentSheet.Appearance.Embedded.RowStyle.FlatWithCheckmark.Colors`
+- `PaymentSheet.Appearance.Embedded.RowStyle.FlatWithDisclosure.Colors`
+
+### 8. PaymentMethod.id is now non-nullable
+
+<Warning>
+  **Breaking change:** `PaymentMethod.id` is now `String` (non-nullable). Remove any null checks on this property.
+</Warning>
+
+```kotlin Before and after: PaymentMethod.id
+// before — null checks required
+val id: String? = paymentMethod.id
+paymentMethod.id?.let { id -> processPayment(id) }
+
+// after — direct access, no null checks needed
+val id: String = paymentMethod.id
+processPayment(paymentMethod.id)
+```
+
+### 9. 3D Secure 1 removed
+
+<Warning>
+  **Breaking change:** 3DS1 has been removed. All card authentication now uses 3DS2 automatically.
+</Warning>
+
+No code changes are required. The SDK handles the transition transparently. If you had any code that referenced 3DS1-specific APIs, you can remove it.
+
+### 10. CardScan module removed
+
+<Warning>
+  **Breaking change:** The `stripecardscan` module has been removed entirely. `CardScanSheet` and all related classes no longer exist.
+</Warning>
+
+The card scanning feature in Stripe's UI surfaces has moved to [Google Pay Card Recognition](https://developers.google.com/pay/payment-card-recognition/debit-credit-card-recognition).
+
+- If you have Google Pay enabled, card scanning is available automatically on eligible devices.
+- If you integrated `CardScanSheet` directly, see the [CardScan migration guide](https://github.com/stripe/stripe-android/blob/master/stripecardscan/MIGRATION_GUIDE.md).
+
+### 11. @ExperimentalPaymentSheetDecouplingApi removed
+
+The `@ExperimentalPaymentSheetDecouplingApi` annotation has been removed because those APIs are now stable. Remove any `@OptIn` annotations that reference it.
+
+```kotlin Before and after: OptIn annotation
+// before
+@OptIn(ExperimentalPaymentSheetDecouplingApi::class)
+fun confirmPayment() { ... }
+
+// after — annotation no longer needed
+fun confirmPayment() { ... }
+```
+
+---
+
+## Migrating to v21.18.0
+
+<Warning>
+  **Breaking change (future):** The `PaymentSheet` and `FlowController` constructors are deprecated. Migrate to the builder APIs.
+</Warning>
+
+```kotlin Using the PaymentSheet builder
+// before
+val paymentSheet = PaymentSheet(activity, callback)
+
+// after
+val paymentSheet = PaymentSheet.Builder(callback)
+    .build(activity)
+```
+
+---
+
+## Older versions
+
+For migration instructions from versions older than v21.0.0, see the [MIGRATING.md file](https://github.com/stripe/stripe-android/blob/master/MIGRATING.md) in the SDK repository.

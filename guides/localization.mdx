@@ -1,0 +1,104 @@
+---
+title: 'Localization'
+description: 'The Stripe Android SDK is localized into 40+ languages and automatically adapts to the device locale — no configuration required.'
+---
+
+## Overview
+
+The Stripe Android SDK ships with translations for 40+ languages. All built-in UI surfaces — including PaymentSheet, the card input widgets, and the 3DS2 challenge screen — automatically display in the user's device language. You do not need to configure anything for localization to work.
+
+<Note>
+  Error messages returned from the Stripe API are also localized based on the device locale, starting from SDK v14.0.0.
+</Note>
+
+## Supported languages
+
+The SDK includes full translations for the following locales:
+
+<AccordionGroup>
+  <Accordion title="All supported languages (40+)">
+
+    | Language | Locale |
+    |---|---|
+    | Bulgarian | `bg` |
+    | Catalan | `ca` |
+    | Chinese (Hong Kong) | `zh-HK` |
+    | Chinese (Simplified) | `zh-Hans` |
+    | Chinese (Traditional) | `zh-Hant` |
+    | Croatian | `hr` |
+    | Czech | `cs` |
+    | Danish | `da` |
+    | Dutch | `nl` |
+    | English (US) | `en` |
+    | English (United Kingdom) | `en-GB` |
+    | Estonian | `et` |
+    | Filipino | `fil` |
+    | Finnish | `fi` |
+    | French | `fr` |
+    | French (Canada) | `fr-CA` |
+    | German | `de` |
+    | Greek | `el` |
+    | Hungarian | `hu` |
+    | Indonesian | `id` |
+    | Italian | `it` |
+    | Japanese | `ja` |
+    | Korean | `ko` |
+    | Latvian | `lv` |
+    | Lithuanian | `lt` |
+    | Malay | `ms` |
+    | Maltese | `mt` |
+    | Norwegian Bokmål | `nb` |
+    | Norwegian Nynorsk (Norway) | `nn-NO` |
+    | Polish | `pl` |
+    | Portuguese | `pt` |
+    | Portuguese (Brazil) | `pt-BR` |
+    | Romanian | `ro` |
+    | Russian | `ru` |
+    | Slovak | `sk` |
+    | Slovenian | `sl` |
+    | Spanish | `es` |
+    | Spanish (Latin America) | `es-419` |
+    | Swedish | `sv` |
+    | Thai | `th` |
+    | Turkish | `tr` |
+    | Vietnamese | `vi` |
+
+  </Accordion>
+</AccordionGroup>
+
+## How it works
+
+The SDK reads the device's active locale at runtime and selects the matching string resources. If the device locale is not in the list above, the SDK falls back to **English (US)**.
+
+No opt-in, configuration flag, or resource override is required. As long as the user's device is set to a supported language, all SDK-owned strings display in that language automatically.
+
+## Testing a specific locale
+
+You can test how the SDK renders in a specific locale without changing your device's system language.
+
+<Tabs>
+  <Tab title="Android settings">
+    On Android 13+ (API 33+), you can set a per-app language in **Settings → Apps → [Your App] → Language**. This overrides the system locale for your app only, which means the SDK will also render in the selected language.
+  </Tab>
+  <Tab title="Programmatic (tests)">
+    In unit or instrumentation tests, set the default locale before the test runs:
+
+    ```kotlin Setting locale in tests
+    import java.util.Locale
+
+    @Before
+    fun setLocale() {
+        Locale.setDefault(Locale.JAPAN)
+    }
+    ```
+
+    Error messages from the Stripe API will also be returned in the specified language when the device locale matches a supported locale.
+  </Tab>
+  <Tab title="Emulator">
+    On the Android emulator, go to **Settings → General Management → Language and input → Language** and add the locale you want to test. Drag it to the top of the list to make it the active language.
+  </Tab>
+</Tabs>
+
+<Tip>
+  To verify that a specific UI string is translated correctly in your layout, use Android Studio's **Layout Inspector** with a running emulator configured to the target locale.
+</Tip>

@@ -1,0 +1,134 @@
+---
+title: "Identity Verification"
+description: "Verify user identity with government ID document capture and selfie matching."
+---
+
+## Overview
+
+Stripe Identity lets you verify that a real person is who they say they are. The SDK presents a guided flow where the user photographs a government-issued ID document and takes a selfie; Stripe's ML models then confirm liveness and match the face to the document photo.
+
+### Use cases
+
+<CardGroup cols={3}>
+  <Card title="KYC compliance" icon="shield-check">
+    Meet Know Your Customer requirements before onboarding users to financial products.
+  </Card>
+  <Card title="Age verification" icon="calendar">
+    Confirm a user meets minimum age requirements without storing raw document data.
+  </Card>
+  <Card title="Fraud prevention" icon="lock">
+    Reduce account takeover and synthetic identity fraud by tying accounts to verified identities.
+  </Card>
+</CardGroup>
+
+## Integration
+
+<Steps>
+  <Step title="Add the dependency">
+    ```kotlin
+    dependencies {
+        implementation("com.stripe:identity:23.2.0")
+    }
+    ```
+  </Step>
+
+  <Step title="Create a VerificationSession on your server">
+    Call the Stripe API server-side to create a `VerificationSession`. Your server securely returns the `id` (verification session ID) and an `ephemeral_key` secret to the Android client. Never expose your secret API key to the client.
+  </Step>
+
+  <Step title="Construct IdentityVerificationSheet">
+    Create the sheet during `Activity.onCreate` or `Fragment.onCreate` — **not** lazily — so the `ActivityResultLauncher` is registered before the activity is created.
+
+    ```kotlin
+    class MyActivity : ComponentActivity() {
+
+        private val identityVerificationSheet = IdentityVerificationSheet.create(
+            from = this,
+            configuration = IdentityVerificationSheet.Configuration(
+                // Your brand logo shown on the consent screen (local drawable or remote URI)
+                brandLogo = Uri.parse("https://example.com/logo.png")
+            ),
+            identityVerificationCallback = IdentityVerificationSheet.IdentityVerificationCallback { result ->
+                when (result) {
+                    is IdentityVerificationSheet.VerificationFlowResult.Completed -> {
+                        // Verification submitted; check the VerificationSession status server-side
+                    }
+                    is IdentityVerificationSheet.VerificationFlowResult.Canceled -> {
+                        // User dismissed the flow
+                    }
+                    is IdentityVerificationSheet.VerificationFlowResult.Failed -> {
+                        val error = result.throwable
+                    }
+                }
+            }
+        )
+    }
+    ```
+  </Step>
+
+  <Step title="Present the verification flow">
+    Pass the verification session ID and ephemeral key secret you received from your server:
+
+    ```kotlin
+    identityVerificationSheet.present(
+        verificationSessionId = "vs_...",
+        ephemeralKeySecret = "ek_..."
+    )
+    ```
+  </Step>
+
+  <Step title="Handle the result">
+    Your `IdentityVerificationCallback` receives a `VerificationFlowResult`:
+
+    | Result | Description |
+    |--------|-------------|
+    | `Completed` | The user submitted the verification flow. Query your server for the final `VerificationSession` status. |
+    | `Canceled` | The user dismissed the flow before completing. |
+    | `Failed(throwable)` | An error occurred. Inspect `throwable` for details. |
+
+    <Note>
+      `Completed` means the user finished the flow, not that verification passed. Check the `VerificationSession` status server-side via webhook or direct API call to determine the outcome.
+    </Note>
+  </Step>
+</Steps>
+
+## Jetpack Compose
+
+Use `rememberIdentityVerificationSheet` inside a composable to obtain a sheet instance:
+
+```kotlin
+@Composable
+fun VerifyIdentityButton() {
+    val sheet = IdentityVerificationSheet.rememberIdentityVerificationSheet(
+        configuration = IdentityVerificationSheet.Configuration(
+            brandLogo = Uri.parse("https://example.com/logo.png")
+        ),
+        identityVerificationCallback = IdentityVerificationSheet.IdentityVerificationCallback { result ->
+            when (result) {
+                is IdentityVerificationSheet.VerificationFlowResult.Completed -> { /* check server */ }
+                is IdentityVerificationSheet.VerificationFlowResult.Canceled -> { /* dismissed */ }
+                is IdentityVerificationSheet.VerificationFlowResult.Failed -> { /* handle error */ }
+            }
+        }
+    )
+
+    Button(onClick = {
+        sheet.present(
+            verificationSessionId = "vs_...",
+            ephemeralKeySecret = "ek_..."
+        )
+    }) {
+        Text("Verify identity")
+    }
+}
+```
+
+## Requirements and disclosures
+
+<Warning>
+  **Camera permission required.** Add `<uses-permission android:name="android.permission.CAMERA" />` to your `AndroidManifest.xml`. The SDK requests the permission at runtime; the flow cannot proceed without it.
+</Warning>
+
+<Note>
+  **LiteRT / ML Kit data collection.** Stripe Identity uses LiteRT (formerly TensorFlow Lite) in Google Play Services for on-device ML processing. Depending on your app's distribution and target markets, you may be required to disclose this data collection in your app's privacy policy in accordance with LiteRT's terms. Review the LiteRT terms of service and update your disclosures accordingly.
+</Note>

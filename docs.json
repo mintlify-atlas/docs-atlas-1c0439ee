@@ -1,122 +1,109 @@
 {
   "$schema": "https://mintlify.com/docs.json",
-  "theme": "mint",
-  "name": "Mint Starter Kit",
+  "name": "Stripe Android SDK",
+  "theme": "luma",
   "colors": {
-    "primary": "#16A34A",
-    "light": "#07C983",
-    "dark": "#15803D"
+    "primary": "#543cfc",
+    "light": "#a494fc",
+    "dark": "#041424"
   },
-  "favicon": "/favicon.svg",
+  "favicon": "https://media.brand.dev/c0364b55-6595-44b8-ad20-11f71b78c7d4.jpg",
+  "logo": {
+    "light": "https://media.brand.dev/fc95d487-3952-4ab6-8230-c5a692384acf.svg",
+    "dark": "https://media.brand.dev/fc95d487-3952-4ab6-8230-c5a692384acf.svg"
+  },
+  "navbar": {
+    "primary": {
+      "type": "github",
+      "href": "https://github.com/stripe/stripe-android"
+    }
+  },
+  "footer": {
+    "socials": {
+      "github": "https://github.com/stripe/stripe-android"
+    }
+  },
   "navigation": {
     "tabs": [
       {
-        "tab": "Guides",
+        "tab": "Documentation",
         "groups": [
           {
-            "group": "Getting started",
+            "group": "Get Started",
             "pages": [
-              "index",
+              "introduction",
               "quickstart",
-              "development"
+              "installation"
             ]
           },
           {
-            "group": "Customization",
+            "group": "Payment UI",
             "pages": [
-              "essentials/settings",
-              "essentials/navigation"
+              "payment-ui/payment-sheet",
+              "payment-ui/embedded-payment-element",
+              "payment-ui/customer-sheet",
+              "payment-ui/customization"
             ]
           },
           {
-            "group": "Writing content",
+            "group": "Payments API",
             "pages": [
-              "essentials/markdown",
-              "essentials/code",
-              "essentials/images",
-              "essentials/reusable-snippets"
+              "payments-api/overview",
+              "payments-api/payment-intents",
+              "payments-api/setup-intents",
+              "payments-api/payment-methods",
+              "payments-api/google-pay"
             ]
           },
           {
-            "group": "AI tools",
+            "group": "Products",
             "pages": [
-              "ai-tools/cursor",
-              "ai-tools/claude-code",
-              "ai-tools/windsurf"
+              "products/financial-connections",
+              "products/identity",
+              "products/connect",
+              "products/card-scan"
+            ]
+          },
+          {
+            "group": "Guides",
+            "pages": [
+              "guides/3d-secure",
+              "guides/localization",
+              "guides/security",
+              "guides/migration"
             ]
           }
         ]
       },
       {
-        "tab": "API reference",
+        "tab": "API Reference",
         "groups": [
           {
-            "group": "API documentation",
+            "group": "Core Classes",
             "pages": [
-              "api-reference/introduction"
+              "api-reference/stripe",
+              "api-reference/payment-configuration",
+              "api-reference/payment-launcher"
             ]
           },
           {
-            "group": "Endpoint examples",
+            "group": "PaymentSheet",
             "pages": [
-              "api-reference/endpoint/get",
-              "api-reference/endpoint/create",
-              "api-reference/endpoint/delete",
-              "api-reference/endpoint/webhook"
+              "api-reference/payment-sheet",
+              "api-reference/flow-controller",
+              "api-reference/payment-sheet-result"
+            ]
+          },
+          {
+            "group": "Models",
+            "pages": [
+              "api-reference/payment-intent",
+              "api-reference/setup-intent",
+              "api-reference/payment-method"
             ]
           }
         ]
       }
-    ],
-    "global": {
-      "anchors": [
-        {
-          "anchor": "Documentation",
-          "href": "https://mintlify.com/docs",
-          "icon": "book-open-cover"
-        },
-        {
-          "anchor": "Blog",
-          "href": "https://mintlify.com/blog",
-          "icon": "newspaper"
-        }
-      ]
-    }
-  },
-  "logo": {
-    "light": "/logo/light.svg",
-    "dark": "/logo/dark.svg"
-  },
-  "navbar": {
-    "links": [
-      {
-        "label": "Support",
-        "href": "mailto:hi@mintlify.com"
-      }
-    ],
-    "primary": {
-      "type": "button",
-      "label": "Dashboard",
-      "href": "https://dashboard.mintlify.com"
-    }
-  },
-  "contextual": {
-    "options": [
-     "copy",
-     "view",
-     "chatgpt",
-     "claude",
-     "perplexity",
-     "mcp",
-     "cursor",
-     "vscode"
-   ]
-  },
-  "footer": {
-    "socials": {
-      "x": "https://x.com/mintlify",
-      "github": "https://github.com/mintlify",
-      "linkedin": "https://linkedin.com/company/mintlify"
-    }
+    ]
   }
 }

@@ -1,0 +1,129 @@
+---
+title: "Financial Connections"
+description: "Let users securely link their bank accounts for ACH payments, income verification, and balance checks."
+---
+
+## Overview
+
+Financial Connections lets your users authenticate directly with their bank and grant your app access to their account data. You can use linked accounts for ACH direct debit payments, income or balance verification, and other account-data use cases.
+
+The flow is entirely managed by the SDK: you present a sheet, the user authenticates with their bank through a hosted UI, and you receive a `FinancialConnectionsSession` (or a bank account token) when the flow finishes.
+
+## Integration
+
+<Steps>
+  <Step title="Add the dependency">
+    Add the Financial Connections artifact to your module's `build.gradle`:
+
+    ```kotlin
+    dependencies {
+        implementation("com.stripe:financial-connections:23.2.0")
+        // or, if you already include the full bundle:
+        // implementation("com.stripe:stripe-android:23.2.0")
+    }
+    ```
+  </Step>
+
+  <Step title="Create a FinancialConnectionsSession on your server">
+    Call the Stripe API server-side to create a `FinancialConnectionsSession`. Your server returns the `client_secret` and your publishable key to the Android client.
+  </Step>
+
+  <Step title="Construct FinancialConnectionsSheet">
+    Create the sheet during `Activity.onCreate` (or `Fragment.onCreate`) — **not** lazily — so the `ActivityResultLauncher` is registered before the activity is created.
+
+    ```kotlin
+    class MyActivity : ComponentActivity() {
+
+        // Must be initialized unconditionally in the class body.
+        private val financialConnectionsSheet = FinancialConnectionsSheet.create(
+            activity = this,
+            callback = ::onFinancialConnectionsResult
+        )
+
+        private fun onFinancialConnectionsResult(result: FinancialConnectionsSheetResult) {
+            when (result) {
+                is FinancialConnectionsSheetResult.Completed -> {
+                    val session = result.financialConnectionsSession
+                    // session.accounts contains the linked LinkedAccount objects
+                }
+                is FinancialConnectionsSheetResult.Canceled -> {
+                    // User dismissed the sheet
+                }
+                is FinancialConnectionsSheetResult.Failed -> {
+                    val error = result.error
+                }
+            }
+        }
+    }
+    ```
+
+    To collect a bank account token instead of session data, use `FinancialConnectionsSheet.createForBankAccountToken` with a `FinancialConnectionsSheetResultForTokenCallback`.
+  </Step>
+
+  <Step title="Present the sheet">
+    Call `present` with a `Configuration` built from the session client secret and your publishable key:
+
+    ```kotlin
+    financialConnectionsSheet.present(
+        configuration = FinancialConnectionsSheet.Configuration(
+            financialConnectionsSessionClientSecret = "fcsess_client_secret_...",
+            publishableKey = "pk_live_..."
+        )
+    )
+    ```
+
+    Pass an optional `stripeAccountId` if you are operating on behalf of a connected account.
+  </Step>
+
+  <Step title="Handle the result">
+    Your callback (registered in step 3) receives a `FinancialConnectionsSheetResult`:
+
+    | Result | Description |
+    |--------|-------------|
+    | `Completed(financialConnectionsSession)` | The user successfully linked at least one account. |
+    | `Canceled` | The user dismissed the sheet without completing. |
+    | `Failed(error)` | An error occurred during the flow. |
+  </Step>
+</Steps>
+
+## Jetpack Compose
+
+Use `rememberFinancialConnectionsSheet` to obtain a sheet instance inside a composable:
+
+```kotlin
+@Composable
+fun ConnectBankButton() {
+    val sheet = rememberFinancialConnectionsSheet { result ->
+        when (result) {
+            is FinancialConnectionsSheetResult.Completed -> { /* use result.financialConnectionsSession */ }
+            is FinancialConnectionsSheetResult.Canceled -> { /* dismissed */ }
+            is FinancialConnectionsSheetResult.Failed -> { /* handle error */ }
+        }
+    }
+
+    Button(onClick = {
+        sheet.present(
+            FinancialConnectionsSheet.Configuration(
+                financialConnectionsSessionClientSecret = "fcsess_client_secret_...",
+                publishableKey = "pk_live_..."
+            )
+        )
+    }) {
+        Text("Link bank account")
+    }
+}
+```
+
+For the bank-account-token variant, use `rememberFinancialConnectionsSheetForToken` with a `FinancialConnectionsSheetForTokenResult` callback.
+
+## What you get back
+
+A completed session's `financialConnectionsSession.accounts` is a list of `FinancialConnectionsAccount` objects (also called LinkedAccounts). Each account carries data such as:
+
+- Account holder name and institution
+- Account type and routing/account numbers (when permitted by the user)
+- Balance details (when the `balances` permission is requested)
+
+<Note>
+  The specific data returned depends on the permissions you request when creating the `FinancialConnectionsSession` on your server. Only request the permissions your integration actually needs.
+</Note>

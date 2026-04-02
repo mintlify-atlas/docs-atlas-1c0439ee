@@ -1,0 +1,219 @@
+---
+title: '3D Secure Authentication'
+description: 'Learn how the Stripe Android SDK automatically handles 3D Secure (3DS) authentication for SCA-compliant payments.'
+---
+
+## Overview
+
+3D Secure (3DS) is a protocol designed to reduce fraud and provide an additional layer of authentication for card payments. The Stripe Android SDK handles 3DS automatically — when a payment requires cardholder authentication, the SDK presents a native challenge flow without any extra code on your part.
+
+<Info>
+  EU regulations require Strong Customer Authentication (SCA) for most card payments. The SDK is fully SCA-ready and handles 3DS2 natively in compliance with these requirements.
+</Info>
+
+## How it works
+
+When you confirm a `PaymentIntent` or `SetupIntent`, the SDK checks whether the card issuer requires 3DS authentication. If it does, the SDK:
+
+<Steps>
+  <Step title="Detects the authentication requirement">
+    After you call `stripe.confirmPayment()` or `stripe.confirmSetupIntent()`, the SDK inspects the intent's `nextActionData` to determine whether 3DS is needed.
+  </Step>
+  <Step title="Presents the native challenge UI">
+    For 3DS2, the SDK launches a native in-app challenge screen provided by the `3ds2sdk` module. The user completes authentication without leaving your app.
+  </Step>
+  <Step title="Returns the result to your app">
+    Once authentication is complete (or times out), control returns to your activity or fragment with the final payment result.
+  </Step>
+</Steps>
+
+No extra integration work is required to enable basic 3DS — the SDK handles the entire flow automatically.
+
+```kotlin Basic payment confirmation (3DS handled automatically)
+stripe.confirmPayment(
+    activity = this,
+    confirmParams = ConfirmPaymentIntentParams.createWithPaymentMethodId(
+        paymentMethodId = paymentMethodId,
+        clientSecret = clientSecret
+    )
+)
+```
+
+## PaymentAuthConfig
+
+`PaymentAuthConfig` lets you optionally configure 3DS2 behavior such as the challenge timeout and the appearance of the authentication UI. Apply it once during app initialization before any payments are confirmed.
+
+```kotlin Configuring PaymentAuthConfig
+val uiCustomization = PaymentAuthConfig.Stripe3ds2UiCustomization.Builder()
+    .setAccentColor("#FF6B6B")
+    .build()
+
+val stripe3ds2Config = PaymentAuthConfig.Stripe3ds2Config.Builder()
+    .setTimeout(5)                    // timeout in minutes (5–99)
+    .setUiCustomization(uiCustomization)
+    .build()
+
+PaymentAuthConfig.init(
+    PaymentAuthConfig.Builder()
+        .set3ds2Config(stripe3ds2Config)
+        .build()
+)
+```
+
+### Timeout
+
+The `setTimeout()` method sets the 3DS2 challenge flow timeout in **minutes**. It must be between `5` and `99` (inclusive). If the timeout is reached:
+
+- The challenge screen closes.
+- Control returns to your activity or fragment.
+- The result is reported as `StripeIntentResult.Outcome.TIMEDOUT`.
+
+The default timeout is `5` minutes.
+
+## Customizing the 3DS2 UI
+
+`Stripe3ds2UiCustomization` lets you style the native 3DS2 challenge screen to match your app's brand. You can customize buttons, labels, text input fields, and the toolbar independently.
+
+### Button customization
+
+Use `Stripe3ds2ButtonCustomization` to style individual button types. The available button types are defined by `Stripe3ds2UiCustomization.ButtonType`:
+
+| Button type | Description                   |
+|-------------|-------------------------------|
+| `SUBMIT`    | Primary submit/confirm button |
+| `CONTINUE`  | Continue to next step         |
+| `NEXT`      | Navigate to next item         |
+| `CANCEL`    | Cancel the challenge          |
+| `RESEND`    | Resend OTP or challenge       |
+| `SELECT`    | Select an option              |
+
+```kotlin Customizing the submit button
+val submitButton = PaymentAuthConfig.Stripe3ds2ButtonCustomization.Builder()
+    .setBackgroundColor("#635BFF")    // hex color #RRGGBB or #AARRGGBB
+    .setTextColor("#FFFFFF")
+    .setTextFontSize(16)
+    .setCornerRadius(8)
+    .build()
+
+val uiCustomization = PaymentAuthConfig.Stripe3ds2UiCustomization.Builder()
+    .setButtonCustomization(
+        submitButton,
+        PaymentAuthConfig.Stripe3ds2UiCustomization.ButtonType.SUBMIT
+    )
+    .build()
+```
+
+### Label customization
+
+Use `Stripe3ds2LabelCustomization` to style heading and body label text.
+
+```kotlin Customizing labels
+val labelCustomization = PaymentAuthConfig.Stripe3ds2LabelCustomization.Builder()
+    .setHeadingTextColor("#1A1A2E")
+    .setHeadingTextFontName("sans-serif-medium")
+    .setHeadingTextFontSize(20)
+    .setTextColor("#333333")
+    .setTextFontSize(14)
+    .build()
+```
+
+### Text box customization
+
+Use `Stripe3ds2TextBoxCustomization` to style text entry fields on the challenge screen.
+
+```kotlin Customizing text input fields
+val textBoxCustomization = PaymentAuthConfig.Stripe3ds2TextBoxCustomization.Builder()
+    .setBorderColor("#CCCCCC")
+    .setBorderWidth(1)
+    .setCornerRadius(4)
+    .setTextColor("#1A1A2E")
+    .setTextFontSize(14)
+    .build()
+```
+
+### Toolbar customization
+
+Use `Stripe3ds2ToolbarCustomization` to style the toolbar that appears at the top of the challenge screen.
+
+```kotlin Customizing the toolbar
+val toolbarCustomization = PaymentAuthConfig.Stripe3ds2ToolbarCustomization.Builder()
+    .setBackgroundColor("#635BFF")
+    .setStatusBarColor("#4B44CC")
+    .setHeaderText("Secure Checkout")
+    .setButtonText("Cancel")
+    .setTextColor("#FFFFFF")
+    .setTextFontSize(18)
+    .build()
+```
+
+### Full customization example
+
+The following example applies all customization types at once:
+
+```kotlin Full 3DS2 UI customization
+val uiCustomization = PaymentAuthConfig.Stripe3ds2UiCustomization.Builder()
+    .setAccentColor("#635BFF")
+    .setButtonCustomization(
+        PaymentAuthConfig.Stripe3ds2ButtonCustomization.Builder()
+            .setBackgroundColor("#635BFF")
+            .setTextColor("#FFFFFF")
+            .setCornerRadius(8)
+            .setTextFontSize(16)
+            .build(),
+        PaymentAuthConfig.Stripe3ds2UiCustomization.ButtonType.SUBMIT
+    )
+    .setLabelCustomization(
+        PaymentAuthConfig.Stripe3ds2LabelCustomization.Builder()
+            .setHeadingTextColor("#1A1A2E")
+            .setHeadingTextFontSize(20)
+            .setTextColor("#333333")
+            .setTextFontSize(14)
+            .build()
+    )
+    .setTextBoxCustomization(
+        PaymentAuthConfig.Stripe3ds2TextBoxCustomization.Builder()
+            .setBorderColor("#CCCCCC")
+            .setBorderWidth(1)
+            .setCornerRadius(4)
+            .build()
+    )
+    .setToolbarCustomization(
+        PaymentAuthConfig.Stripe3ds2ToolbarCustomization.Builder()
+            .setBackgroundColor("#635BFF")
+            .setStatusBarColor("#4B44CC")
+            .setHeaderText("Secure Checkout")
+            .setButtonText("Cancel")
+            .setTextColor("#FFFFFF")
+            .build()
+    )
+    .build()
+
+PaymentAuthConfig.init(
+    PaymentAuthConfig.Builder()
+        .set3ds2Config(
+            PaymentAuthConfig.Stripe3ds2Config.Builder()
+                .setTimeout(10)
+                .setUiCustomization(uiCustomization)
+                .build()
+        )
+        .build()
+)
+```
+
+<Tip>
+  You can also derive the 3DS2 theme from your app's current Activity theme by using
+  `Stripe3ds2UiCustomization.Builder.createWithAppTheme(activity)` as your builder starting point.
+</Tip>
+
+## Matching your app theme
+
+To inherit colors and fonts directly from your app's Material theme, use the factory method:
+
+```kotlin Inheriting from the app theme
+val uiCustomization = PaymentAuthConfig.Stripe3ds2UiCustomization.Builder
+    .createWithAppTheme(this)   // 'this' is an Activity
+    .setAccentColor("#635BFF")  // override specific values as needed
+    .build()
+```
+
+This is the easiest way to keep the challenge screen visually consistent with the rest of your app.

@@ -1,0 +1,217 @@
+---
+title: "PaymentLauncher"
+description: "Low-level API for confirming PaymentIntents and SetupIntents and handling their next actions."
+---
+
+`PaymentLauncher` is a lower-level alternative to `PaymentSheet` that gives you full control over
+your checkout UI while the SDK handles intent confirmation and authentication steps (3DS2, redirects,
+etc.).
+
+<Note>
+  You must create a `PaymentLauncher` instance **before** the host `Activity` or `Fragment` is
+  created (i.e. during `onCreate`), because it registers an `ActivityResultLauncher` internally.
+</Note>
+
+---
+
+## Factory methods
+
+### create (Activity)
+
+```kotlin
+val launcher = PaymentLauncher.create(
+    activity = this,
+    publishableKey = "pk_test_...",
+    stripeAccountId = null,
+    callback = { paymentResult -> handleResult(paymentResult) }
+)
+```
+
+<ParamField path="activity" type="ComponentActivity" required>
+  The activity that owns the launcher. Must be called before the activity is created.
+</ParamField>
+
+<ParamField path="publishableKey" type="String" required>
+  Your publishable key.
+</ParamField>
+
+<ParamField path="stripeAccountId" type="String?">
+  Optional Connect account ID.
+</ParamField>
+
+<ParamField path="callback" type="PaymentLauncher.PaymentResultCallback" required>
+  Called with a `PaymentResult` when the operation completes.
+</ParamField>
+
+### create (Fragment)
+
+```kotlin
+val launcher = PaymentLauncher.create(
+    fragment = this,
+    publishableKey = "pk_test_...",
+    callback = { paymentResult -> handleResult(paymentResult) }
+)
+```
+
+<ParamField path="fragment" type="Fragment" required>
+  The fragment that owns the launcher.
+</ParamField>
+
+<ParamField path="publishableKey" type="String" required>
+  Your publishable key.
+</ParamField>
+
+<ParamField path="stripeAccountId" type="String?">
+  Optional Connect account ID.
+</ParamField>
+
+<ParamField path="callback" type="PaymentLauncher.PaymentResultCallback" required>
+  Called with a `PaymentResult` when the operation completes.
+</ParamField>
+
+### create (from PaymentConfiguration)
+
+If you've already called `PaymentConfiguration.init()`, you can create a launcher without
+explicitly passing the key:
+
+```kotlin
+val launcher = PaymentLauncher.create(
+    activity = this,
+    callback = { paymentResult -> handleResult(paymentResult) }
+)
+```
+
+---
+
+## Jetpack Compose
+
+Use `rememberPaymentLauncher` inside a `@Composable` function. It is remembered across
+recompositions and **must** be called unconditionally as part of the initialization path.
+
+```kotlin
+@Composable
+fun CheckoutScreen() {
+    val launcher = rememberPaymentLauncher(
+        publishableKey = "pk_test_...",
+        stripeAccountId = null,
+        callback = { result -> handleResult(result) }
+    )
+
+    Button(onClick = {
+        launcher.confirm(ConfirmPaymentIntentParams.createWithPaymentMethodId(...))
+    }) {
+        Text("Pay now")
+    }
+}
+```
+
+Or, when relying on `PaymentConfiguration`:
+
+```kotlin
+val launcher = rememberPaymentLauncher { result -> handleResult(result) }
+```
+
+---
+
+## Methods
+
+### confirm (PaymentIntent)
+
+Confirm and, if necessary, authenticate a `PaymentIntent`.
+
+```kotlin
+launcher.confirm(
+    ConfirmPaymentIntentParams.createWithPaymentMethodId(
+        paymentMethodId = "pm_...",
+        clientSecret = "pi_..._secret_..."
+    )
+)
+```
+
+<ParamField path="params" type="ConfirmPaymentIntentParams" required>
+  Parameters used to confirm the `PaymentIntent`.
+</ParamField>
+
+### confirm (SetupIntent)
+
+Confirm and, if necessary, authenticate a `SetupIntent`.
+
+```kotlin
+launcher.confirm(
+    ConfirmSetupIntentParams.create(
+        paymentMethodId = "pm_...",
+        clientSecret = "seti_..._secret_..."
+    )
+)
+```
+
+<ParamField path="params" type="ConfirmSetupIntentParams" required>
+  Parameters used to confirm the `SetupIntent`.
+</ParamField>
+
+### handleNextActionForPaymentIntent
+
+Fetch a `PaymentIntent` by client secret and handle its `next_action`. Useful in manual
+confirmation flows where your server confirms the intent first.
+
+```kotlin
+launcher.handleNextActionForPaymentIntent(clientSecret = "pi_..._secret_...")
+```
+
+<ParamField path="clientSecret" type="String" required>
+  The client secret of a previously confirmed `PaymentIntent`.
+</ParamField>
+
+### handleNextActionForSetupIntent
+
+```kotlin
+launcher.handleNextActionForSetupIntent(clientSecret = "seti_..._secret_...")
+```
+
+<ParamField path="clientSecret" type="String" required>
+  The client secret of a previously confirmed `SetupIntent`.
+</ParamField>
+
+---
+
+## PaymentResult
+
+`PaymentResult` is the sealed class delivered to your callback.
+
+```kotlin
+sealed class PaymentResult {
+    data object Completed : PaymentResult()
+    data object Canceled  : PaymentResult()
+    class  Failed(val throwable: Throwable) : PaymentResult()
+}
+```
+
+<ResponseField name="Completed" type="data object">
+  The payment or setup was confirmed successfully and all required next actions were handled.
+</ResponseField>
+
+<ResponseField name="Canceled" type="data object">
+  The customer dismissed the authentication UI without completing the flow.
+</ResponseField>
+
+<ResponseField name="Failed" type="class">
+  An error occurred during confirmation or authentication.
+
+  <Expandable title="Properties">
+    <ResponseField name="throwable" type="Throwable">
+      The underlying exception describing what went wrong.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Handling the result
+
+```kotlin
+fun handleResult(result: PaymentResult) {
+    when (result) {
+        is PaymentResult.Completed -> showSuccess()
+        is PaymentResult.Canceled  -> showCanceledMessage()
+        is PaymentResult.Failed    -> showError(result.throwable.message)
+    }
+}
+```

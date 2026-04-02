@@ -1,0 +1,222 @@
+---
+title: "Payment Methods"
+description: "Create and update PaymentMethods on Android using the Stripe SDK, and understand when to use Tokens as a legacy alternative."
+---
+
+A `PaymentMethod` is a reusable object that represents a customer's payment details. It is the recommended way to handle card data and other payment method types in new integrations.
+
+<Tip>
+  Use PaymentMethods over Tokens for all new integrations. Tokens are a legacy mechanism — they are single-use and do not support the full range of payment flows that PaymentMethods enable.
+</Tip>
+
+## Creating a PaymentMethod
+
+Call `stripe.createPaymentMethod()` with a `PaymentMethodCreateParams` object built from the customer's payment details.
+
+```kotlin
+stripe.createPaymentMethod(
+    paymentMethodCreateParams = params,
+    callback = object : ApiResultCallback<PaymentMethod> {
+        override fun onSuccess(result: PaymentMethod) {
+            val paymentMethodId = result.id
+            // Send paymentMethodId to your server
+        }
+        override fun onError(e: Exception) {
+            // Handle StripeException
+        }
+    }
+)
+```
+
+Synchronous version (call from a background thread):
+
+```kotlin
+val paymentMethod = stripe.createPaymentMethodSynchronous(params)
+```
+
+## Building PaymentMethodCreateParams for cards
+
+### From raw card numbers
+
+Use `PaymentMethodCreateParams.Card.Builder` to supply card details directly, then pass the `Card` to `PaymentMethodCreateParams.create()`.
+
+```kotlin
+val card = PaymentMethodCreateParams.Card.Builder()
+    .setNumber("4242424242424242")
+    .setExpiryMonth(12)
+    .setExpiryYear(2026)
+    .setCvc("123")
+    .build()
+
+val billingDetails = PaymentMethod.BillingDetails(
+    name = "Jenny Rosen",
+    address = Address.Builder()
+        .setLine1("123 Main St")
+        .setCity("San Francisco")
+        .setState("CA")
+        .setPostalCode("94111")
+        .setCountry("US")
+        .build()
+)
+
+val params = PaymentMethodCreateParams.create(
+    card = card,
+    billingDetails = billingDetails
+)
+```
+
+### From CardParams (widget input)
+
+`CardInputWidget` and `CardFormView` produce `CardParams` objects. Convert them directly:
+
+```kotlin
+val cardParams: CardParams = cardInputWidget.cardParams
+    ?: return // invalid input
+
+val params = PaymentMethodCreateParams.createCard(cardParams)
+```
+
+### From a card token (for Google Pay)
+
+When you receive a card token (for example, from a Google Pay payload), create a `Card` from the token string:
+
+```kotlin
+val card = PaymentMethodCreateParams.Card.create(token = tokenId)
+val params = PaymentMethodCreateParams.create(card = card)
+```
+
+## Other payment method types
+
+`PaymentMethodCreateParams` has factory methods for every supported payment method type.
+
+<AccordionGroup>
+  <Accordion title="iDEAL">
+    ```kotlin
+    val params = PaymentMethodCreateParams.create(
+        ideal = PaymentMethodCreateParams.Ideal(bank = "ing"),
+        billingDetails = billingDetails
+    )
+    ```
+  </Accordion>
+  <Accordion title="SEPA Debit">
+    ```kotlin
+    val params = PaymentMethodCreateParams.create(
+        sepaDebit = PaymentMethodCreateParams.SepaDebit(iban = "DE89370400440532013000"),
+        billingDetails = billingDetails
+    )
+    ```
+  </Accordion>
+  <Accordion title="US Bank Account">
+    ```kotlin
+    val params = PaymentMethodCreateParams.create(
+        usBankAccount = PaymentMethodCreateParams.USBankAccount(
+            accountNumber = "000123456789",
+            routingNumber = "110000000",
+            accountType = PaymentMethod.USBankAccount.USBankAccountType.CHECKING,
+            accountHolderType = PaymentMethod.USBankAccount.USBankAccountHolderType.INDIVIDUAL
+        ),
+        billingDetails = billingDetails
+    )
+    ```
+  </Accordion>
+  <Accordion title="BACS Debit">
+    ```kotlin
+    val params = PaymentMethodCreateParams.create(
+        bacsDebit = PaymentMethodCreateParams.BacsDebit(
+            accountNumber = "00012345",
+            sortCode = "108800"
+        ),
+        billingDetails = billingDetails
+    )
+    ```
+  </Accordion>
+  <Accordion title="Bancontact, P24, EPS, GrabPay">
+    These types only require billing details:
+
+    ```kotlin
+    val bancontact = PaymentMethodCreateParams.createBancontact(billingDetails = billingDetails)
+    val p24 = PaymentMethodCreateParams.createP24(billingDetails = billingDetails)
+    val eps = PaymentMethodCreateParams.createEps(billingDetails = billingDetails)
+    val grabPay = PaymentMethodCreateParams.createGrabPay(billingDetails = billingDetails)
+    ```
+  </Accordion>
+  <Accordion title="From a Google Pay PaymentData JSON">
+    ```kotlin
+    val params = PaymentMethodCreateParams.createFromGooglePay(
+        googlePayPaymentData = paymentData.toJson()
+    )
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Updating a PaymentMethod
+
+You can update mutable fields on an existing PaymentMethod using a Customer Ephemeral Key secret.
+
+```kotlin
+stripe.updatePaymentMethod(
+    paymentMethodId = "pm_...",
+    paymentMethodUpdateParams = PaymentMethodUpdateParams.create(
+        // e.g. update billing details
+    ),
+    ephemeralKeySecret = ephemeralKey.secret,
+    callback = object : ApiResultCallback<PaymentMethod> {
+        override fun onSuccess(result: PaymentMethod) { }
+        override fun onError(e: Exception) { }
+    }
+)
+```
+
+## Creating tokens (legacy)
+
+<Warning>
+  Tokens are a legacy API. Use PaymentMethods for all new integrations. Tokens are single-use and do not support the full range of Stripe payment flows.
+</Warning>
+
+### Card tokens
+
+`createCardToken` is deprecated. Use `createPaymentMethod` instead.
+
+```kotlin
+// Deprecated — use createPaymentMethod for new integrations
+stripe.createCardToken(
+    cardParams = CardParams("4242424242424242", 12, 2026, "123"),
+    callback = object : ApiResultCallback<Token> {
+        override fun onSuccess(result: Token) {
+            val tokenId = result.id
+        }
+        override fun onError(e: Exception) { }
+    }
+)
+```
+
+### Bank account tokens
+
+```kotlin
+stripe.createBankAccountToken(
+    bankAccountTokenParams = BankAccountTokenParams(
+        country = "US",
+        currency = "usd",
+        accountNumber = "000123456789",
+        routingNumber = "110000000",
+        accountHolderName = "Jenny Rosen",
+        accountHolderType = BankAccountTokenParams.Type.Individual
+    ),
+    callback = object : ApiResultCallback<Token> {
+        override fun onSuccess(result: Token) {
+            val tokenId = result.id
+        }
+        override fun onError(e: Exception) { }
+    }
+)
+```
+
+## Comparison: PaymentMethods vs Tokens
+
+| | PaymentMethod | Token |
+|---|---|---|
+| Reusable | Yes | No (single-use) |
+| Required for PaymentIntents | Yes | No |
+| Required for SetupIntents | Yes | No |
+| Attach to Customer | Yes | Yes (via Source) |
+| Recommended for new integrations | **Yes** | No |

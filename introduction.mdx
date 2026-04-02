@@ -1,0 +1,51 @@
+---
+title: "Introduction"
+description: "The Stripe Android SDK lets you build a fast, secure payment experience in your Android app with prebuilt UI and low-level APIs."
+---
+
+The Stripe Android SDK makes it quick and easy to collect payments in your Android app. It provides prebuilt, customizable UI elements you can drop in out of the box, as well as the low-level APIs that power them so you can build fully custom flows.
+
+## Key capabilities
+
+- **PaymentSheet** — a prebuilt bottom-sheet UI that collects payment details and confirms the payment in a single step
+- **Payments API** — low-level access to PaymentIntents, SetupIntents, PaymentMethods, Sources, and Tokens
+- **Google Pay** — first-class integration with the Google Pay API
+- **Financial Connections** — link bank accounts for ACH payments and data access
+- **Identity** — verify user identity with document scanning and selfies
+- **Connect** — support for Stripe Connect platforms and multi-party payments
+- **CardScan** — card number capture via camera (StripeCardScan)
+- **Jetpack Compose support** — all UI elements are compatible with Compose
+- **40+ locales** — built-in translations for Bulgarian, Chinese, French, German, Japanese, Spanish, and many more
+- **PCI-compliant** — sensitive card data is sent directly to Stripe; your server never touches raw card numbers
+
+## Architecture
+
+The SDK is split into focused modules so you only include what you need:
+
+| Module | Purpose |
+|---|---|
+| `payments-core` | Core Stripe client (`Stripe` class), API models, PaymentIntent / SetupIntent confirmation |
+| `paymentsheet` | Prebuilt `PaymentSheet` UI |
+| `financial-connections` | Bank account linking |
+| `identity` | Identity verification |
+| `connect` | Stripe Connect embedded components |
+| `stripecardscan` | Camera-based card scanning |
+
+The convenience artifact `stripe-android` bundles `payments-core` and `paymentsheet` together, which covers most integrations.
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="bolt" href="/quickstart">
+    Accept your first payment with PaymentSheet in minutes.
+  </Card>
+  <Card title="Installation" icon="wrench" href="/installation">
+    Requirements, Gradle setup, and module options.
+  </Card>
+  <Card title="Payment UI" icon="credit-card" href="/payment-ui/payment-sheet">
+    Prebuilt UI components: PaymentSheet, EmbeddedPaymentElement, CustomerSheet.
+  </Card>
+  <Card title="API Reference" icon="book-open" href="/api-reference/stripe">
+    Browse the complete SDK reference for all public classes.
+  </Card>
+</CardGroup>

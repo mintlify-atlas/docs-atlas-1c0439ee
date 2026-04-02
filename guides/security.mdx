@@ -1,0 +1,106 @@
+---
+title: 'Security & PCI Compliance'
+description: 'Understand how the Stripe Android SDK keeps card data secure and helps you maintain PCI DSS compliance.'
+---
+
+## Overview
+
+The Stripe Android SDK is designed so that raw card data never touches your servers. Sensitive payment information is collected on-device and transmitted directly to Stripe's servers over HTTPS, keeping your infrastructure out of PCI scope and reducing your compliance burden.
+
+## PCI DSS compliance
+
+<CardGroup cols={2}>
+  <Card title="Card data stays off your server" icon="shield-check">
+    When a user enters card details into a Stripe UI element (such as `CardInputWidget` or PaymentSheet), the SDK tokenizes that data and sends it directly to Stripe. Your server receives only a PaymentMethod ID or a PaymentIntent client secret — never raw card numbers or CVCs.
+  </Card>
+  <Card title="Use PaymentMethods, not tokens" icon="credit-card">
+    Stripe recommends creating PaymentMethods rather than tokens. PaymentMethods offer a unified API, better lifecycle management, and are required for modern payment flows like the Payment Element.
+  </Card>
+</CardGroup>
+
+<Warning>
+  Never log, store, or transmit raw card numbers, CVCs, or full magnetic stripe data. Doing so puts you out of PCI compliance and exposes your users to risk.
+</Warning>
+
+## HTTPS / TLS
+
+All network communication between the SDK and Stripe's servers uses HTTPS with TLS. The SDK does not make any plaintext HTTP requests to Stripe endpoints. You do not need to configure this — it is enforced by the SDK at all times.
+
+## Publishable key vs. secret key
+
+| Key type | Where to use | Where never to use |
+|---|---|---|
+| Publishable key (`pk_...`) | In your Android app via `PaymentConfiguration.init()` | Your server or any server-side code |
+| Secret key (`sk_...`) | Only on your server | Never in a mobile app or client-side code |
+
+Your publishable key is safe to embed in your app. It can only be used to perform a limited set of client-side operations. Your secret key grants full API access and must remain on your server.
+
+```kotlin Initializing with your publishable key
+PaymentConfiguration.init(
+    context = applicationContext,
+    publishableKey = "pk_live_..."  // publishable key only — never your secret key
+)
+```
+
+## Advanced fraud signals
+
+The SDK collects device signals by default to help Stripe's fraud detection systems identify suspicious activity. This behavior is controlled by `Stripe.advancedFraudSignalsEnabled`.
+
+```kotlin Disabling advanced fraud signals
+// Disable before initializing the Stripe object if needed
+Stripe.advancedFraudSignalsEnabled = false
+
+val stripe = Stripe(context, PaymentConfiguration.getInstance(context).publishableKey)
+```
+
+<Info>
+  Advanced fraud signals are **enabled by default**. Disabling them may reduce the effectiveness of Stripe's fraud detection for your integration. Only disable if required by your privacy policy or data processing agreements.
+</Info>
+
+## Ephemeral keys
+
+When using CustomerSheet or saved payment methods, your server generates a short-lived **ephemeral key** that grants the SDK temporary, scoped access to a specific Customer object. The ephemeral key is never stored on-device beyond the current session.
+
+<Steps>
+  <Step title="Your app requests an ephemeral key">
+    When the user opens a payment method management surface, your app calls your backend endpoint to retrieve a fresh ephemeral key.
+  </Step>
+  <Step title="Your server creates the key via the Stripe API">
+    Your server uses your **secret key** to create an ephemeral key scoped to the current customer and returns it to the app.
+  </Step>
+  <Step title="The SDK uses the key for the session">
+    The SDK uses the ephemeral key to list and manage the customer's payment methods. The key expires automatically after a short period.
+  </Step>
+</Steps>
+
+<Warning>
+  Your server must authenticate the user before generating an ephemeral key. Never expose an endpoint that returns an ephemeral key without verifying that the requesting user is the owner of the Stripe Customer object.
+</Warning>
+
+## StripeCardScan and StripeIdentity data collection
+
+If your integration includes **StripeCardScan** or **StripeIdentity**, be aware of the following:
+
+- Both modules use **LiteRT** (formerly TFLite) in Google Play services.
+- StripeCardScan also uses **ML Kit** in Google Play services.
+- LiteRT and ML Kit may send performance and usage metrics to Google.
+- You must disclose this data collection to your users in your app's privacy policy.
+
+By using StripeCardScan, you agree to the [LiteRT in Google Play services terms of service](https://ai.google.dev/edge/litert/android/play_services#tos) and the [ML Kit terms of service](https://developers.google.com/ml-kit/terms). By using StripeIdentity, you agree to the [LiteRT in Google Play services terms of service](https://ai.google.dev/edge/litert/android/play_services#tos).
+
+## Security checklist
+
+<AccordionGroup>
+  <Accordion title="Before going to production">
+    - Replace your test publishable key (`pk_test_...`) with your live publishable key (`pk_live_...`).
+    - Verify that your secret key is never referenced anywhere in your Android project.
+    - Confirm that raw card data is never logged (check your crash reporting and analytics SDKs).
+    - Review your privacy policy to disclose any data collection by LiteRT or ML Kit if you use StripeCardScan or StripeIdentity.
+    - Ensure your ephemeral key endpoint authenticates the requesting user before issuing a key.
+  </Accordion>
+  <Accordion title="Ongoing">
+    - Keep the SDK up to date to receive the latest security patches.
+    - Monitor your Stripe Dashboard for unusual payment activity or fraud signals.
+    - Rotate your API keys immediately if you believe they have been compromised.
+  </Accordion>
+</AccordionGroup>

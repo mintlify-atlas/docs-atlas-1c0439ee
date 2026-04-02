@@ -1,0 +1,255 @@
+---
+title: "Appearance & Customization"
+description: "Customize the colors, typography, shapes, and primary button of PaymentSheet, EmbeddedPaymentElement, and CustomerSheet using PaymentSheet.Appearance."
+---
+
+## Overview
+
+All three payment UI components — `PaymentSheet`, `EmbeddedPaymentElement`, and `CustomerSheet` — share the same `PaymentSheet.Appearance` class. Build an `Appearance` instance and pass it via the `appearance()` method on any configuration builder.
+
+```kotlin
+val appearance = PaymentSheet.Appearance.Builder()
+    .colorsLight(/* ... */)
+    .colorsDark(/* ... */)
+    .shapes(/* ... */)
+    .typography(/* ... */)
+    .primaryButton(/* ... */)
+    .build()
+
+// Apply to PaymentSheet
+PaymentSheet.Configuration.Builder("Example Store")
+    .appearance(appearance)
+    .build()
+
+// Apply to EmbeddedPaymentElement
+EmbeddedPaymentElement.Configuration.Builder("Example Store")
+    .appearance(appearance)
+    .build()
+
+// Apply to CustomerSheet
+CustomerSheet.Configuration.builder("Example Store")
+    .appearance(appearance)
+    .build()
+```
+
+<Note>
+  Jetpack Compose and View-based layouts both use the same `PaymentSheet.Appearance` object. There is no separate Compose theming API — the `Appearance` object is the single source of truth for all UI customization.
+</Note>
+
+## Colors
+
+Colors are defined separately for light and dark mode using `PaymentSheet.Colors`. Use `Colors.Builder.light()` and `Colors.Builder.dark()` to start from Stripe defaults and override only the values you need.
+
+```kotlin
+val colorsLight = PaymentSheet.Colors.Builder.light()
+    .primary(Color(0xFF6750A4))        // Tint color for buttons, checkboxes, etc.
+    .surface(Color(0xFFF5F5F5))        // Sheet background
+    .component(Color(0xFFFFFFFF))      // Input field background
+    .componentBorder(Color(0xFFCCCCCC))// Input field border
+    .componentDivider(Color(0xFFE0E0E0))
+    .onComponent(Color(0xFF1C1B1F))    // Primary text on input fields
+    .subtitle(Color(0xFF49454F))       // Secondary text, field labels
+    .placeholderText(Color(0xFF938F99))// Input placeholder text
+    .onSurface(Color(0xFF1C1B1F))      // Text and icons on the sheet background
+    .appBarIcon(Color(0xFF1C1B1F))     // Close / back icons
+    .error(Color(0xFFB3261E))          // Error states
+    .build()
+
+val colorsDark = PaymentSheet.Colors.Builder.dark()
+    .primary(Color(0xFFD0BCFF))
+    .surface(Color(0xFF1C1B1F))
+    .component(Color(0xFF2B2930))
+    .build()
+
+val appearance = PaymentSheet.Appearance.Builder()
+    .colorsLight(colorsLight)
+    .colorsDark(colorsDark)
+    .build()
+```
+
+### Color reference
+
+| Field | Description |
+|---|---|
+| `primary` | The primary tint color — used for the pay button, selected state indicators, checkboxes, and links. |
+| `surface` | The sheet background color. |
+| `component` | Background color of input fields, tabs, and other interactive components. |
+| `componentBorder` | Border color of input fields, tabs, and other components. |
+| `componentDivider` | Color of divider lines inside components (e.g., the separator between card number and expiry). |
+| `onComponent` | Primary text color on top of `component` — used for user-entered text in fields. |
+| `subtitle` | Secondary text color — used for field labels and secondary copy. |
+| `placeholderText` | Placeholder text color inside input fields. |
+| `onSurface` | Primary text and icon color on top of `surface`. |
+| `appBarIcon` | Color of navigation icons (close, back). |
+| `error` | Color used for validation errors and destructive states. |
+
+## Typography
+
+`PaymentSheet.Typography` controls the font family and a global size scale factor.
+
+```kotlin
+val typography = PaymentSheet.Typography.Builder()
+    .fontResId(R.font.my_custom_font)  // @FontRes — applies to all text in the sheet
+    .sizeScaleFactor(1.1f)             // Scale all font sizes. Default is 1.0.
+    .build()
+
+val appearance = PaymentSheet.Appearance.Builder()
+    .typography(typography)
+    .build()
+```
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `fontResId` | `@FontRes Int?` | Stripe default | A font resource ID applied to all text in the payment UI. |
+| `sizeScaleFactor` | `Float` | `1.0` | A multiplier applied to all font sizes. Values above `1.0` increase sizes; values below `1.0` decrease them. |
+
+## Shapes
+
+`PaymentSheet.Shapes` controls corner radii and border stroke widths for all components.
+
+```kotlin
+val shapes = PaymentSheet.Shapes.Builder()
+    .cornerRadiusDp(12f)          // Applied to inputs, tabs, buttons, and cards
+    .borderStrokeWidthDp(1.5f)    // Applied to input borders
+    .bottomSheetCornerRadiusDp(16f) // Applied specifically to the bottom sheet itself
+    .build()
+
+val appearance = PaymentSheet.Appearance.Builder()
+    .shapes(shapes)
+    .build()
+```
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `cornerRadiusDp` | `Float` | Stripe default | Corner radius in dp for tabs, inputs, buttons, and other components. |
+| `borderStrokeWidthDp` | `Float` | Stripe default | Border stroke width in dp for inputs, tabs, and other components. |
+| `bottomSheetCornerRadiusDp` | `Float` | Same as `cornerRadiusDp` | Corner radius applied specifically to the bottom sheet's top corners. |
+
+## Primary button
+
+`PaymentSheet.PrimaryButton` customizes the pay/confirm button. It accepts separate color and shape configurations.
+
+```kotlin
+val primaryButtonColors = PrimaryButtonColors(
+    background = Color(0xFF6750A4),     // Button background. null uses the `primary` color.
+    onBackground = Color(0xFFFFFFFF),   // Button text and icon color
+    border = Color.Transparent,
+    successBackgroundColor = Color(0xFF4CAF50),
+    onSuccessBackgroundColor = Color(0xFFFFFFFF),
+)
+
+val primaryButtonShape = PaymentSheet.PrimaryButtonShape(
+    cornerRadiusDp = 50f,       // Override just the button's corner radius
+    borderStrokeWidthDp = 0f,
+)
+
+val primaryButtonTypography = PaymentSheet.PrimaryButtonTypography(
+    fontResId = R.font.my_button_font,
+    fontSizeSp = 16f,
+)
+
+val appearance = PaymentSheet.Appearance.Builder()
+    .primaryButton(
+        PaymentSheet.PrimaryButton(
+            colorsLight = primaryButtonColors,
+            colorsDark = primaryButtonColors,
+            shape = primaryButtonShape,
+            typography = primaryButtonTypography,
+        )
+    )
+    .build()
+```
+
+### PrimaryButtonColors fields
+
+| Field | Type | Description |
+|---|---|---|
+| `background` | `Int?` (`@ColorInt`) | Background color. Pass `null` to inherit the `primary` color from `PaymentSheet.Colors`. |
+| `onBackground` | `Int` | Text and icon color on the button. |
+| `border` | `Int` | Border color. |
+| `successBackgroundColor` | `Int` | Background color shown briefly after a successful payment. |
+| `onSuccessBackgroundColor` | `Int` | Text/icon color shown on the success state. |
+
+## Complete example
+
+The following builds a fully customized appearance matching a hypothetical brand with purple primary color and rounded components:
+
+```kotlin
+import androidx.compose.ui.graphics.Color
+import com.stripe.android.paymentsheet.PaymentSheet
+
+val brandPurple = Color(0xFF6750A4)
+val brandPurpleLight = Color(0xFFD0BCFF)
+
+val appearance = PaymentSheet.Appearance.Builder()
+    .colorsLight(
+        PaymentSheet.Colors.Builder.light()
+            .primary(brandPurple)
+            .surface(Color(0xFFF6F4FF))
+            .component(Color(0xFFFFFFFF))
+            .componentBorder(Color(0xFFCAC4D0))
+            .onComponent(Color(0xFF1C1B1F))
+            .subtitle(Color(0xFF49454F))
+            .placeholderText(Color(0xFF938F99))
+            .onSurface(Color(0xFF1C1B1F))
+            .appBarIcon(Color(0xFF49454F))
+            .error(Color(0xFFB3261E))
+            .build()
+    )
+    .colorsDark(
+        PaymentSheet.Colors.Builder.dark()
+            .primary(brandPurpleLight)
+            .surface(Color(0xFF1C1B1F))
+            .component(Color(0xFF2B2930))
+            .componentBorder(Color(0xFF49454E))
+            .onComponent(Color(0xFFE6E1E5))
+            .subtitle(Color(0xFFCAC4D0))
+            .placeholderText(Color(0xFF938F99))
+            .onSurface(Color(0xFFE6E1E5))
+            .appBarIcon(Color(0xFFCAC4D0))
+            .error(Color(0xFFF2B8B8))
+            .build()
+    )
+    .shapes(
+        PaymentSheet.Shapes.Builder()
+            .cornerRadiusDp(12f)
+            .borderStrokeWidthDp(1f)
+            .bottomSheetCornerRadiusDp(20f)
+            .build()
+    )
+    .typography(
+        PaymentSheet.Typography.Builder()
+            .fontResId(R.font.nunito)
+            .sizeScaleFactor(1.0f)
+            .build()
+    )
+    .primaryButton(
+        PaymentSheet.PrimaryButton(
+            colorsLight = PaymentSheet.PrimaryButtonColors(
+                background = brandPurple,
+                onBackground = Color.White,
+                border = Color.Transparent,
+            ),
+            colorsDark = PaymentSheet.PrimaryButtonColors(
+                background = brandPurpleLight,
+                onBackground = Color(0xFF381E72),
+                border = Color.Transparent,
+            ),
+            shape = PaymentSheet.PrimaryButtonShape(
+                cornerRadiusDp = 50f,
+                borderStrokeWidthDp = 0f,
+            ),
+        )
+    )
+    .build()
+```
+
+Pass this `appearance` to any configuration builder:
+
+```kotlin
+val config = PaymentSheet.Configuration.Builder("Example Store")
+    .appearance(appearance)
+    .build()
+
+paymentSheet.presentWithPaymentIntent(clientSecret, config)
+```

@@ -1,0 +1,144 @@
+---
+title: "Payments API Overview"
+description: "Low-level access to Stripe's PaymentIntents, SetupIntents, PaymentMethods, and Tokens APIs via the Stripe client class."
+---
+
+The Payments API gives you direct control over every step of the payment lifecycle. Use it when you need to build a fully custom payment UI, integrate with existing flows, or access capabilities that the pre-built PaymentSheet does not expose.
+
+<CardGroup cols={2}>
+  <Card title="PaymentSheet" icon="rectangle-stack">
+    Pre-built UI that handles the full payment flow. Recommended for most integrations — less code, automatic 3D Secure handling, and built-in wallet support.
+  </Card>
+  <Card title="Payments API (this guide)" icon="code">
+    Raw API access via the `Stripe` class. Use when you need a fully custom UI, fine-grained control over confirmation, or direct PaymentMethod creation.
+  </Card>
+</CardGroup>
+
+## The Stripe class
+
+`Stripe` is the main entry point to the SDK. It exposes async and synchronous methods for every operation described in this section.
+
+```kotlin
+import com.stripe.android.Stripe
+
+val stripe = Stripe(
+    context = applicationContext,
+    publishableKey = "pk_test_..."
+)
+```
+
+You can also provide an optional Stripe Connect account ID and enable SDK logging:
+
+```kotlin
+val stripe = Stripe(
+    context = applicationContext,
+    publishableKey = "pk_test_...",
+    stripeAccountId = "acct_...",   // optional, for Connect
+    enableLogging = true            // disable in production
+)
+```
+
+<Note>
+  Call `PaymentConfiguration.init(context, publishableKey)` in `Application.onCreate()` if you use components (like `CardInputWidget`) that read the key from a shared configuration rather than a `Stripe` instance directly.
+</Note>
+
+## Available operations
+
+<AccordionGroup>
+  <Accordion title="PaymentIntent — confirm and retrieve">
+    Confirm a PaymentIntent to charge a customer, handling any required 3D Secure authentication automatically. See [PaymentIntents](/payments-api/payment-intents).
+  </Accordion>
+  <Accordion title="SetupIntent — confirm and retrieve">
+    Confirm a SetupIntent to save a payment method for future use without charging the customer. See [SetupIntents](/payments-api/setup-intents).
+  </Accordion>
+  <Accordion title="PaymentMethod — create and update">
+    Create a reusable PaymentMethod from card details or other payment method types. See [Payment Methods](/payments-api/payment-methods).
+  </Accordion>
+  <Accordion title="Token — create (legacy)">
+    Create single-use tokens for cards, bank accounts, PII, and accounts. Tokens are a legacy mechanism; prefer PaymentMethods for new integrations.
+  </Accordion>
+  <Accordion title="Source — create and retrieve">
+    Create and authenticate Sources. Sources are a legacy mechanism for redirect-based payment methods.
+  </Accordion>
+</AccordionGroup>
+
+## Async vs synchronous methods
+
+Every operation is available in two forms.
+
+<Tabs>
+  <Tab title="Callback-based (async, UI thread)">
+    Methods annotated `@UiThread` accept an `ApiResultCallback<T>` and execute the network request on a background thread, delivering the result on the main thread.
+
+    ```kotlin
+    stripe.createPaymentMethod(
+        paymentMethodCreateParams = params,
+        callback = object : ApiResultCallback<PaymentMethod> {
+            override fun onSuccess(result: PaymentMethod) {
+                // use result.id
+            }
+            override fun onError(e: Exception) {
+                // handle StripeException
+            }
+        }
+    )
+    ```
+  </Tab>
+  <Tab title="Synchronous (worker thread only)">
+    Methods suffixed `Synchronous` are annotated `@WorkerThread` and block until complete. Never call them on the main thread.
+
+    ```kotlin
+    // Inside a coroutine or background thread:
+    val paymentMethod = stripe.createPaymentMethodSynchronous(params)
+    ```
+  </Tab>
+</Tabs>
+
+<Warning>
+  Synchronous methods throw `StripeException` subtypes on failure. Wrap them in a `try/catch` block or use `runCatching`.
+</Warning>
+
+## Error handling
+
+All errors from the Payments API are subclasses of `StripeException`.
+
+| Exception | Cause |
+|---|---|
+| `APIException` | Unexpected server-side error (e.g. Stripe outage) |
+| `AuthenticationException` | Invalid or missing publishable key |
+| `APIConnectionException` | Network connectivity failure |
+| `InvalidRequestException` | Request parameters are malformed or invalid |
+| `CardException` | Card was declined or has an issue (applies to token creation) |
+
+```kotlin
+try {
+    val intent = stripe.retrievePaymentIntentSynchronous(clientSecret)
+} catch (e: AuthenticationException) {
+    // check your publishable key
+} catch (e: InvalidRequestException) {
+    // bad parameters
+} catch (e: APIConnectionException) {
+    // no network
+} catch (e: APIException) {
+    // Stripe server error
+}
+```
+
+For callback-based methods, all exceptions arrive via `ApiResultCallback.onError(e: Exception)`. Cast to `StripeException` to access the `stripeError` property with the API error details.
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="PaymentIntents" href="/payments-api/payment-intents" icon="credit-card">
+    Confirm a PaymentIntent and handle 3D Secure.
+  </Card>
+  <Card title="SetupIntents" href="/payments-api/setup-intents" icon="bookmark">
+    Save a payment method for future charges.
+  </Card>
+  <Card title="Payment Methods" href="/payments-api/payment-methods" icon="wallet">
+    Create PaymentMethods from card or bank details.
+  </Card>
+  <Card title="Google Pay" href="/payments-api/google-pay" icon="google">
+    Collect payments via the Google Pay sheet.
+  </Card>
+</CardGroup>

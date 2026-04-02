@@ -1,0 +1,304 @@
+---
+title: "Google Pay"
+description: "Collect payments via Google Pay on Android using GooglePayPaymentMethodLauncher or GooglePayLauncher."
+---
+
+The Stripe Android SDK provides two Google Pay launchers. Choose the one that fits your flow:
+
+<CardGroup cols={2}>
+  <Card title="GooglePayPaymentMethodLauncher" icon="credit-card">
+    Presents the Google Pay sheet and returns a `PaymentMethod`. You then confirm the PaymentIntent or SetupIntent separately using that payment method.
+  </Card>
+  <Card title="GooglePayLauncher" icon="bolt">
+    Full one-step flow. Presents the Google Pay sheet and confirms a `PaymentIntent` or `SetupIntent` directly. Returns only a success/failure result.
+  </Card>
+</CardGroup>
+
+<Note>
+  Google Pay availability depends on the device and the user's Google account. Always check `isReady` via the `ReadyCallback` before calling `present()` or `presentForPaymentIntent()`.
+</Note>
+
+## GooglePayPaymentMethodLauncher
+
+Use this launcher when you want to collect a `PaymentMethod` from Google Pay and confirm the payment yourself (for example, when you need to apply discounts or run server-side validation before confirming).
+
+### Setup
+
+Register the launcher during `onCreate` — before the activity is created:
+
+```kotlin
+import com.stripe.android.googlepaylauncher.GooglePayPaymentMethodLauncher
+import com.stripe.android.googlepaylauncher.GooglePayEnvironment
+
+class CheckoutActivity : ComponentActivity() {
+
+    private lateinit var googlePayLauncher: GooglePayPaymentMethodLauncher
+    private var isGooglePayReady = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        val config = GooglePayPaymentMethodLauncher.Config(
+            environment = GooglePayEnvironment.Test,
+            merchantCountryCode = "US",
+            merchantName = "My Store"
+        )
+
+        googlePayLauncher = GooglePayPaymentMethodLauncher(
+            activity = this,
+            config = config,
+            readyCallback = { isReady ->
+                isGooglePayReady = isReady
+                // Show or hide the Google Pay button based on isReady
+            },
+            resultCallback = ::onGooglePayResult
+        )
+    }
+
+    private fun onGooglePay() {
+        if (!isGooglePayReady) return
+        googlePayLauncher.present(
+            currencyCode = "USD",
+            amount = 1099L // $10.99 in cents
+        )
+    }
+
+    private fun onGooglePayResult(result: GooglePayPaymentMethodLauncher.Result) {
+        when (result) {
+            is GooglePayPaymentMethodLauncher.Result.Completed -> {
+                val paymentMethod = result.paymentMethod
+                // Confirm your PaymentIntent using paymentMethod.id
+            }
+            is GooglePayPaymentMethodLauncher.Result.Failed -> {
+                val error = result.error
+                val errorCode = result.errorCode // INTERNAL_ERROR, DEVELOPER_ERROR, or NETWORK_ERROR
+            }
+            is GooglePayPaymentMethodLauncher.Result.Canceled -> {
+                // User dismissed the Google Pay sheet
+            }
+        }
+    }
+}
+```
+
+### present() parameters
+
+```kotlin
+googlePayLauncher.present(
+    currencyCode = "USD",           // ISO 4217 currency code
+    amount = 1099L,                 // amount in smallest currency unit (cents for USD)
+    transactionId = "order_123",    // optional, for Google Transaction Events API
+    label = "My Store"             // optional display label
+)
+```
+
+### Jetpack Compose
+
+```kotlin
+import com.stripe.android.googlepaylauncher.rememberGooglePayPaymentMethodLauncher
+
+@Composable
+fun CheckoutScreen() {
+    var isGooglePayReady by remember { mutableStateOf(false) }
+
+    val googlePayLauncher = rememberGooglePayPaymentMethodLauncher(
+        config = GooglePayPaymentMethodLauncher.Config(
+            environment = GooglePayEnvironment.Test,
+            merchantCountryCode = "US",
+            merchantName = "My Store"
+        ),
+        readyCallback = { isGooglePayReady = it },
+        resultCallback = { result ->
+            when (result) {
+                is GooglePayPaymentMethodLauncher.Result.Completed -> {
+                    val paymentMethod = result.paymentMethod
+                }
+                is GooglePayPaymentMethodLauncher.Result.Failed -> { }
+                is GooglePayPaymentMethodLauncher.Result.Canceled -> { }
+            }
+        }
+    )
+
+    Button(
+        onClick = {
+            googlePayLauncher.present(currencyCode = "USD", amount = 1099L)
+        },
+        enabled = isGooglePayReady
+    ) {
+        Text("Pay with Google Pay")
+    }
+}
+```
+
+---
+
+## GooglePayLauncher
+
+Use this launcher for a fully integrated one-step payment flow. The SDK presents the Google Pay sheet, collects the payment details, and confirms the `PaymentIntent` or `SetupIntent` — all in a single call.
+
+### Setup for a PaymentIntent flow
+
+```kotlin
+import com.stripe.android.googlepaylauncher.GooglePayLauncher
+import com.stripe.android.googlepaylauncher.GooglePayEnvironment
+
+class PaymentActivity : ComponentActivity() {
+
+    private lateinit var googlePayLauncher: GooglePayLauncher
+    private var isGooglePayReady = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        val config = GooglePayLauncher.Config(
+            environment = GooglePayEnvironment.Test,
+            merchantCountryCode = "US",
+            merchantName = "My Store"
+        )
+
+        googlePayLauncher = GooglePayLauncher(
+            activity = this,
+            config = config,
+            readyCallback = { isReady ->
+                isGooglePayReady = isReady
+            },
+            resultCallback = ::onGooglePayResult
+        )
+    }
+
+    private fun payWithGooglePay(clientSecret: String) {
+        if (!isGooglePayReady) return
+        googlePayLauncher.presentForPaymentIntent(clientSecret)
+    }
+
+    private fun onGooglePayResult(result: GooglePayLauncher.Result) {
+        when (result) {
+            is GooglePayLauncher.Result.Completed -> {
+                // PaymentIntent confirmed successfully
+            }
+            is GooglePayLauncher.Result.Failed -> {
+                val error = result.error
+            }
+            is GooglePayLauncher.Result.Canceled -> { }
+        }
+    }
+}
+```
+
+### Confirming a SetupIntent
+
+```kotlin
+googlePayLauncher.presentForSetupIntent(
+    clientSecret = setupIntentClientSecret,
+    currencyCode = "USD"   // required by the Google Pay API even for SetupIntents
+)
+```
+
+### Jetpack Compose
+
+```kotlin
+import com.stripe.android.googlepaylauncher.rememberGooglePayLauncher
+
+@Composable
+fun PaymentScreen(clientSecret: String) {
+    var isGooglePayReady by remember { mutableStateOf(false) }
+
+    val googlePayLauncher = rememberGooglePayLauncher(
+        config = GooglePayLauncher.Config(
+            environment = GooglePayEnvironment.Test,
+            merchantCountryCode = "US",
+            merchantName = "My Store"
+        ),
+        readyCallback = { isGooglePayReady = it },
+        resultCallback = { result ->
+            when (result) {
+                is GooglePayLauncher.Result.Completed -> { /* success */ }
+                is GooglePayLauncher.Result.Failed -> { /* error */ }
+                is GooglePayLauncher.Result.Canceled -> { }
+            }
+        }
+    )
+
+    Button(
+        onClick = { googlePayLauncher.presentForPaymentIntent(clientSecret) },
+        enabled = isGooglePayReady
+    ) {
+        Text("Pay with Google Pay")
+    }
+}
+```
+
+---
+
+## Config reference
+
+Both launchers share a similar `Config` structure.
+
+### GooglePayPaymentMethodLauncher.Config
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `environment` | `GooglePayEnvironment` | — | `GooglePayEnvironment.Test` or `GooglePayEnvironment.Production`. **Required.** |
+| `merchantCountryCode` | `String` | — | ISO 3166-1 alpha-2 country code (e.g. `"US"`). **Required.** |
+| `merchantName` | `String` | — | Merchant name shown in the Google Pay sheet. **Required.** |
+| `isEmailRequired` | `Boolean` | `false` | Collect customer's email address. |
+| `billingAddressConfig` | `BillingAddressConfig` | `BillingAddressConfig()` | Configure billing address collection. |
+| `existingPaymentMethodRequired` | `Boolean` | `true` | Whether to require an existing payment method in the wallet. |
+| `allowCreditCards` | `Boolean` | `true` | Set to `false` to disallow credit cards. |
+
+### BillingAddressConfig
+
+```kotlin
+GooglePayPaymentMethodLauncher.BillingAddressConfig(
+    isRequired = true,
+    format = GooglePayPaymentMethodLauncher.BillingAddressConfig.Format.Full, // or Format.Min
+    isPhoneNumberRequired = false
+)
+```
+
+| Format | Fields collected |
+|---|---|
+| `Format.Min` (default) | Name, country code, postal code |
+| `Format.Full` | Name, street address, locality, region, country code, postal code |
+
+### GooglePayLauncher.Config
+
+`GooglePayLauncher.Config` has the same fields as `GooglePayPaymentMethodLauncher.Config` above. Use it the same way.
+
+---
+
+## Result types
+
+### GooglePayPaymentMethodLauncher.Result
+
+| Result | Description |
+|---|---|
+| `Completed(paymentMethod: PaymentMethod)` | Google Pay sheet completed; use `paymentMethod.id` to confirm a PaymentIntent. |
+| `Failed(error: Throwable, errorCode: Int)` | An error occurred. `errorCode` is `INTERNAL_ERROR` (1), `DEVELOPER_ERROR` (2), or `NETWORK_ERROR` (3). |
+| `Canceled` | User dismissed the sheet without completing. |
+
+### GooglePayLauncher.Result
+
+| Result | Description |
+|---|---|
+| `Completed` | The PaymentIntent or SetupIntent was confirmed successfully. |
+| `Failed(error: Throwable)` | Confirmation failed. Inspect `error` for details. |
+| `Canceled` | User dismissed the sheet without completing. |
+
+---
+
+## Switching to production
+
+When you're ready to go live, change `GooglePayEnvironment.Test` to `GooglePayEnvironment.Production` in your `Config` and update your publishable key to a live key:
+
+```kotlin
+val config = GooglePayLauncher.Config(
+    environment = GooglePayEnvironment.Production,
+    merchantCountryCode = "US",
+    merchantName = "My Store"
+)
+```
+
+<Warning>
+  Google Pay availability in `Production` mode requires the app to be published on the Google Play Store and the Google Pay API to be enabled for your merchant account.
+</Warning>

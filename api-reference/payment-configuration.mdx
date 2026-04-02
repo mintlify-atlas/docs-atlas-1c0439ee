@@ -1,0 +1,103 @@
+---
+title: "PaymentConfiguration"
+description: "Singleton configuration holder for your Stripe publishable key and optional Connect account ID."
+---
+
+`PaymentConfiguration` holds your publishable key (and optionally a Stripe Connect account ID) so
+that SDK components such as `PaymentSheet` and `PaymentLauncher` can read it without you having to
+pass the key to each constructor call.
+
+<Note>
+  Call `PaymentConfiguration.init()` once — typically in your `Application.onCreate()` — before
+  using any other SDK component that depends on it.
+</Note>
+
+```kotlin
+class MyApplication : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        PaymentConfiguration.init(
+            context = applicationContext,
+            publishableKey = "pk_test_..."
+        )
+    }
+}
+```
+
+---
+
+## init
+
+Initialize the singleton configuration. Persists the values to `SharedPreferences` so they survive
+process restarts.
+
+```kotlin
+PaymentConfiguration.init(
+    context: Context,
+    publishableKey: String,
+    stripeAccountId: String? = null
+)
+```
+
+<ParamField path="context" type="Context" required>
+  Application or activity context. The application context is used internally.
+</ParamField>
+
+<ParamField path="publishableKey" type="String" required>
+  Your publishable key from the [Stripe Dashboard API keys page](https://dashboard.stripe.com/apikeys).
+  Must start with `pk_test_` (test mode) or `pk_live_` (live mode).
+</ParamField>
+
+<ParamField path="stripeAccountId" type="String?">
+  Optional Stripe Connect account ID. When set, SDK requests include the `Stripe-Account` header,
+  allowing you to act on behalf of a connected account.
+</ParamField>
+
+---
+
+## getInstance
+
+Retrieve the current singleton instance. Throws `IllegalStateException` if `init()` has not been
+called first.
+
+```kotlin
+val config = PaymentConfiguration.getInstance(context)
+```
+
+<ParamField path="context" type="Context" required>
+  Application or activity context.
+</ParamField>
+
+Returns a `PaymentConfiguration` instance.
+
+---
+
+## Properties
+
+<ResponseField name="publishableKey" type="String">
+  The publishable key provided to `init()`.
+</ResponseField>
+
+<ResponseField name="stripeAccountId" type="String?">
+  The optional Connect account ID provided to `init()`. `null` if not set.
+</ResponseField>
+
+---
+
+## Example: Connect integration
+
+```kotlin
+PaymentConfiguration.init(
+    context = applicationContext,
+    publishableKey = "pk_live_...",
+    stripeAccountId = "acct_..."  // connected account
+)
+
+// Later, any component that calls getInstance() will use these values automatically
+val paymentSheet = PaymentSheet.Builder(::onPaymentResult).build(activity)
+```
+
+<Warning>
+  Do not call `init()` with a secret key (`sk_...`). The publishable key is safe to embed in your
+  app; the secret key must never leave your server.
+</Warning>

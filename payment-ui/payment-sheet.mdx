@@ -1,0 +1,295 @@
+---
+title: "PaymentSheet"
+description: "A prebuilt bottom-sheet UI that handles payment method collection, 3D Secure authentication, and payment confirmation in a single flow."
+---
+
+## Overview
+
+`PaymentSheet` is a drop-in class that presents a bottom sheet to collect and process a customer's payment. It handles card input, wallet payments (Google Pay), 3D Secure challenges, and intent confirmation — all without you needing to build or manage any payment UI yourself.
+
+<CardGroup cols={3}>
+  <Card title="Fastest integration" icon="bolt">
+    One method call presents a fully functional payment UI. Stripe handles the entire UX.
+  </Card>
+  <Card title="Embedded alternative" icon="layout">
+    Need the payment method selector inside your own screen? Use `EmbeddedPaymentElement` instead.
+  </Card>
+  <Card title="Raw API" icon="code">
+    For full control over confirmation and UI, use the Stripe Payments Core APIs directly.
+  </Card>
+</CardGroup>
+
+## When to use PaymentSheet
+
+Use `PaymentSheet` when you want the simplest possible integration and are comfortable with a modal bottom-sheet UX. It is the right choice for most apps.
+
+Consider `EmbeddedPaymentElement` if your checkout screen requires the payment method selector to be embedded inline rather than in a separate bottom sheet.
+
+## Integration
+
+<Steps>
+  <Step title="Add the dependency">
+    Add the Stripe Android SDK to your app module's `build.gradle`:
+
+    ```groovy build.gradle
+    dependencies {
+        implementation "com.stripe:stripe-android:<latest-version>"
+    }
+    ```
+  </Step>
+
+  <Step title="Build a PaymentSheet instance">
+    Create a `PaymentSheet` in `onCreate` (or the Compose equivalent) using `PaymentSheet.Builder`. Pass your result callback — this is called after the sheet is dismissed.
+
+    <Tabs>
+      <Tab title="Activity / Fragment">
+        ```kotlin MainActivity.kt
+        import com.stripe.android.paymentsheet.PaymentSheet
+        import com.stripe.android.paymentsheet.PaymentSheetResult
+
+        class CheckoutActivity : ComponentActivity() {
+
+            private lateinit var paymentSheet: PaymentSheet
+
+            override fun onCreate(savedInstanceState: Bundle?) {
+                super.onCreate(savedInstanceState)
+
+                paymentSheet = PaymentSheet.Builder(::onPaymentSheetResult)
+                    .build(this)
+            }
+
+            private fun onPaymentSheetResult(result: PaymentSheetResult) {
+                when (result) {
+                    is PaymentSheetResult.Completed -> {
+                        // Payment succeeded. Show a receipt screen.
+                    }
+                    is PaymentSheetResult.Canceled -> {
+                        // Customer dismissed the sheet without completing payment.
+                    }
+                    is PaymentSheetResult.Failed -> {
+                        // An error occurred. result.error contains the Throwable.
+                        showError(result.error.message)
+                    }
+                }
+            }
+        }
+        ```
+      </Tab>
+      <Tab title="Jetpack Compose">
+        ```kotlin CheckoutScreen.kt
+        import com.stripe.android.paymentsheet.PaymentSheet
+        import com.stripe.android.paymentsheet.PaymentSheetResult
+
+        @Composable
+        fun CheckoutScreen() {
+            val paymentSheet = remember { PaymentSheet.Builder(::onPaymentSheetResult) }.build()
+
+            // use paymentSheet to present when ready
+        }
+
+        private fun onPaymentSheetResult(result: PaymentSheetResult) {
+            when (result) {
+                is PaymentSheetResult.Completed -> { /* success */ }
+                is PaymentSheetResult.Canceled  -> { /* dismissed */ }
+                is PaymentSheetResult.Failed    -> { /* result.error */ }
+            }
+        }
+        ```
+      </Tab>
+    </Tabs>
+  </Step>
+
+  <Step title="Create a PaymentIntent on your server">
+    Before presenting the sheet, your server must create a `PaymentIntent` and return the client secret to your app. Never create PaymentIntents on the client — the secret grants access to the intent.
+
+    ```kotlin
+    // Example: fetch the client secret from your backend
+    suspend fun fetchClientSecret(): String {
+        val response = yourApi.createPaymentIntent(amount = 1099, currency = "usd")
+        return response.clientSecret
+    }
+    ```
+  </Step>
+
+  <Step title="Present the sheet">
+    Call `presentWithPaymentIntent` with the client secret and an optional `Configuration`.
+
+    ```kotlin
+    val clientSecret = fetchClientSecret()
+
+    val config = PaymentSheet.Configuration.Builder(merchantDisplayName = "Example Store")
+        .googlePay(
+            PaymentSheet.GooglePayConfiguration(
+                environment = PaymentSheet.GooglePayConfiguration.Environment.Test,
+                countryCode = "US"
+            )
+        )
+        .build()
+
+    paymentSheet.presentWithPaymentIntent(clientSecret, config)
+    ```
+
+    To collect a payment method for future use without charging the customer now, use `presentWithSetupIntent` in the same way with a `SetupIntent` client secret.
+  </Step>
+
+  <Step title="Handle PaymentSheetResult">
+    The callback you passed to `PaymentSheet.Builder` is called when the sheet is dismissed. The result is one of three sealed subtypes:
+
+    | Result | Meaning |
+    |---|---|
+    | `PaymentSheetResult.Completed` | The customer completed the flow. The payment may still be processing — listen for webhook events to fulfill the order. |
+    | `PaymentSheetResult.Canceled` | The customer dismissed the sheet without completing payment. |
+    | `PaymentSheetResult.Failed` | An error occurred. Inspect `result.error` for the `Throwable`. |
+
+    <Warning>
+      `PaymentSheetResult.Completed` does not mean money has moved. Always confirm payment success server-side by listening for `payment_intent.succeeded` webhook events before fulfilling orders.
+    </Warning>
+  </Step>
+</Steps>
+
+## Deferred (server-side) intent creation
+
+If you prefer to create the `PaymentIntent` only after the customer confirms, use `presentWithIntentConfiguration` with a `CreateIntentCallback`. The SDK calls your callback after the customer taps Pay, giving you the opportunity to create and optionally confirm the intent server-side.
+
+```kotlin
+val paymentSheet = PaymentSheet.Builder(::onPaymentSheetResult)
+    .createIntentCallback { paymentMethodId, shouldSavePaymentMethod ->
+        // Call your server to create and confirm a PaymentIntent
+        val clientSecret = yourApi.createAndConfirmIntent(paymentMethodId)
+        CreateIntentResult.Success(clientSecret)
+    }
+    .build(this)
+
+val intentConfig = PaymentSheet.IntentConfiguration(
+    mode = PaymentSheet.IntentConfiguration.Mode.Payment(
+        amount = 1099,
+        currency = "usd"
+    )
+)
+
+paymentSheet.presentWithIntentConfiguration(intentConfig, config)
+```
+
+## FlowController variant
+
+`PaymentSheet.FlowController` separates payment method selection from confirmation, letting you display a "Pay with ···· 4242" button in your own UI before the customer confirms. See the FlowController API reference for integration details.
+
+## Configuration options
+
+Pass a `PaymentSheet.Configuration` to any `present*` method to customize behavior. Build one using `PaymentSheet.Configuration.Builder(merchantDisplayName)`.
+
+<AccordionGroup>
+  <Accordion title="merchantDisplayName">
+    **Type:** `String` — **Required**
+
+    Your customer-facing business name, shown at the top of the sheet. Defaults to the application name if not set via the constructor.
+
+    ```kotlin
+    PaymentSheet.Configuration.Builder("Rocket Rides")
+    ```
+  </Accordion>
+
+  <Accordion title="customer">
+    **Type:** `PaymentSheet.CustomerConfiguration?` — **Default:** `null`
+
+    When set, the sheet displays the customer's previously saved payment methods and allows saving new ones. Provide a `customerId` and an ephemeral key secret scoped to that customer.
+
+    ```kotlin
+    .customer(
+        PaymentSheet.CustomerConfiguration(
+            id = "cus_xxx",
+            ephemeralKeySecret = "ek_xxx"
+        )
+    )
+    ```
+  </Accordion>
+
+  <Accordion title="googlePay">
+    **Type:** `PaymentSheet.GooglePayConfiguration?` — **Default:** `null`
+
+    Enables Google Pay as a payment option. Specify the environment and the merchant's country code.
+
+    ```kotlin
+    .googlePay(
+        PaymentSheet.GooglePayConfiguration(
+            environment = PaymentSheet.GooglePayConfiguration.Environment.Production,
+            countryCode = "US",
+            currencyCode = "usd"
+        )
+    )
+    ```
+  </Accordion>
+
+  <Accordion title="defaultBillingDetails">
+    **Type:** `PaymentSheet.BillingDetails?` — **Default:** `null`
+
+    Pre-populates billing detail fields. If `billingDetailsCollectionConfiguration.attachDefaultsToPaymentMethod` is `true`, these values are attached to the payment method even if the fields are not shown in the UI.
+
+    ```kotlin
+    .defaultBillingDetails(
+        PaymentSheet.BillingDetails(
+            name = "Jane Doe",
+            email = "jane@example.com"
+        )
+    )
+    ```
+  </Accordion>
+
+  <Accordion title="shippingDetails">
+    **Type:** `AddressDetails?` — **Default:** `null`
+
+    Pre-populates shipping address fields and displays a "Billing address is same as shipping" checkbox when `defaultBillingDetails` is not set. If `name` and `line1` are populated, the address is also attached to the `PaymentIntent`.
+  </Accordion>
+
+  <Accordion title="allowsDelayedPaymentMethods">
+    **Type:** `Boolean` — **Default:** `false`
+
+    When `true`, payment methods that do not guarantee immediate fund movement are displayed (e.g., SEPA Debit, ACH, OXXO). Ensure your integration handles `payment_intent.processing` and `payment_intent.succeeded` webhooks before enabling this.
+  </Accordion>
+
+  <Accordion title="allowsPaymentMethodsRequiringShippingAddress">
+    **Type:** `Boolean` — **Default:** `false`
+
+    When `true`, payment methods that require a shipping address (such as Afterpay and Affirm) are shown. Set this to `true` if you provide `shippingDetails` or collect shipping separately.
+  </Accordion>
+
+  <Accordion title="appearance">
+    **Type:** `PaymentSheet.Appearance` — **Default:** Stripe defaults
+
+    Controls colors, typography, shapes, and the primary button style. See [Appearance & Customization](/payment-ui/customization) for full details.
+
+    ```kotlin
+    .appearance(
+        PaymentSheet.Appearance.Builder()
+            .colorsLight(
+                PaymentSheet.Colors.Builder.light()
+                    .primary(Color(0xFF6750A4))
+                    .build()
+            )
+            .build()
+    )
+    ```
+  </Accordion>
+
+  <Accordion title="primaryButtonLabel">
+    **Type:** `String?` — **Default:** `null`
+
+    Overrides the label on the primary action button. When not set, the SDK uses "Pay $X.XX" for payment intents and "Set up" for setup intents.
+  </Accordion>
+
+  <Accordion title="paymentMethodOrder">
+    **Type:** `List<String>` — **Default:** Stripe-optimized order
+
+    Overrides the display order of payment methods. Methods not included in the list are appended in Stripe's default order. Invalid entries are ignored.
+
+    ```kotlin
+    .paymentMethodOrder(listOf("card", "klarna", "afterpay_clearpay"))
+    ```
+  </Accordion>
+
+  <Accordion title="paymentMethodLayout">
+    **Type:** `PaymentSheet.PaymentMethodLayout` — **Default:** `Automatic`
+
+    Controls how payment method tabs are displayed. Options are `Horizontal` (swipeable row), `Vertical` (scrollable list), and `Automatic` (Stripe chooses).
+  </Accordion>
+</AccordionGroup>

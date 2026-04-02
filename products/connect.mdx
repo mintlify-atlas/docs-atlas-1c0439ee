@@ -1,0 +1,142 @@
+---
+title: "Stripe Connect"
+description: "Embed hosted UI components for your Connect platform's connected accounts — onboarding, payments, payouts, and more."
+---
+
+## Overview
+
+The Stripe Connect Android SDK lets you embed Stripe-hosted UI components directly inside your app. Connected accounts interact with these components as if they were a native part of your product, while Stripe handles the underlying complexity of compliance, data handling, and UI state.
+
+<Warning>
+  The Connect SDK is currently in **public beta**. APIs may change before general availability.
+</Warning>
+
+## Available components
+
+<CardGroup cols={2}>
+  <Card title="AccountOnboardingController / AccountOnboardingView" icon="user-plus">
+    Step-by-step onboarding flow for connected accounts. Collects required verification information and guides users through Stripe's terms of service.
+  </Card>
+  <Card title="PaymentsView" icon="credit-card">
+    Embedded payments dashboard showing a connected account's payment history with filtering by amount, date, status, and payment method.
+  </Card>
+</CardGroup>
+
+## Integration
+
+<Steps>
+  <Step title="Add the dependency">
+    ```kotlin
+    dependencies {
+        implementation("com.stripe:connect:23.2.0")
+    }
+    ```
+  </Step>
+
+  <Step title="Initialize EmbeddedComponentManager">
+    `EmbeddedComponentManager` is the entry point for all Connect components. Initialize it with your publishable key and a `FetchClientSecret` lambda that fetches a Connect Account Session client secret from your server.
+
+    You must also call `EmbeddedComponentManager.onActivityCreate(activity)` in `onCreate` of every activity that hosts a Connect component.
+
+    ```kotlin
+    class MyActivity : ComponentActivity() {
+
+        private val embeddedComponentManager = EmbeddedComponentManager(
+            publishableKey = "pk_live_...",
+            fetchClientSecret = FetchClientSecret {
+                // Make a secure network call to your server and return the client secret.
+                // Return null if you cannot provide a secret.
+                myApi.fetchConnectClientSecret()
+            }
+        )
+
+        override fun onCreate(savedInstanceState: Bundle?) {
+            EmbeddedComponentManager.onActivityCreate(this)
+            super.onCreate(savedInstanceState)
+            // ...
+        }
+    }
+    ```
+
+    For Java or non-coroutine environments, extend `FetchClientSecretTask` instead and implement `fetchClientSecret(callback)`.
+  </Step>
+
+  <Step title="Present AccountOnboardingController (full screen)">
+    Use `createAccountOnboardingController` to get a full-screen onboarding controller backed by a `DialogFragment`. Call `show()` to display it and `dismiss()` to close it programmatically.
+
+    ```kotlin
+    val controller = embeddedComponentManager.createAccountOnboardingController(
+        activity = this,
+        title = "Complete your account setup",
+        props = AccountOnboardingProps(
+            fullTermsOfServiceUrl = "https://example.com/terms",
+            recipientTermsOfServiceUrl = "https://example.com/recipient-terms",
+            privacyPolicyUrl = "https://example.com/privacy"
+        )
+    )
+
+    // Optionally listen for when the user exits onboarding:
+    controller.listener = object : AccountOnboardingListener {
+        override fun onExit() {
+            // Connected account exited the onboarding flow
+        }
+    }
+
+    // Show the full-screen onboarding sheet:
+    controller.show()
+    ```
+  </Step>
+
+  <Step title="Embed PaymentsView in your layout">
+    `createPaymentsView` returns an Android `View` you can add directly to your view hierarchy or wrap in a Compose `AndroidView`.
+
+    ```kotlin
+    val paymentsView = embeddedComponentManager.createPaymentsView(
+        context = this,
+        props = PaymentsProps(
+            defaultFilters = PaymentsProps.PaymentsListDefaultFilters(
+                status = listOf(PaymentsProps.Status.SUCCESSFUL, PaymentsProps.Status.PENDING)
+            )
+        )
+    )
+
+    // Add to your layout:
+    binding.connectContainer.addView(paymentsView)
+    ```
+
+    Or in Jetpack Compose:
+
+    ```kotlin
+    AndroidView(
+        factory = { context ->
+            embeddedComponentManager.createPaymentsView(context = context)
+        },
+        modifier = Modifier.fillMaxSize()
+    )
+    ```
+  </Step>
+</Steps>
+
+## Appearance customization
+
+Pass an `Appearance` object to `EmbeddedComponentManager` to apply global theming across all components, or call `manager.update(appearance)` at any time to update it dynamically:
+
+```kotlin
+val appearance = Appearance.default() // customize as needed
+
+val manager = EmbeddedComponentManager(
+    publishableKey = "pk_live_...",
+    fetchClientSecret = { myApi.fetchConnectClientSecret() },
+    appearance = appearance
+)
+```
+
+## AccountOnboardingProps reference
+
+| Property | Type | Description |
+|----------|------|-------------|
+| `fullTermsOfServiceUrl` | `String?` | URL to your full terms of service. |
+| `recipientTermsOfServiceUrl` | `String?` | URL to your recipient terms of service. |
+| `privacyPolicyUrl` | `String?` | Absolute URL to your privacy policy. |
+| `skipTermsOfServiceCollection` | `Boolean?` | If `true`, skips ToS collection — you must collect acceptance yourself. |
+| `collectionOptions` | `CollectionOptions?` | Controls which requirements (`currently_due` vs `eventually_due`) are collected. |

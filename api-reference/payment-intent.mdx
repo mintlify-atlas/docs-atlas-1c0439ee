@@ -1,0 +1,173 @@
+---
+title: "PaymentIntent"
+description: "Model object representing a Stripe PaymentIntent, which tracks the process of collecting a payment."
+---
+
+A `PaymentIntent` object is returned from `Stripe.retrievePaymentIntent()`, from
+`PaymentIntentResult.intent` after confirmation, or from `PaymentIntent.fromJson()`. It represents
+the lifecycle of a payment from initial creation through authentication and capture.
+
+See [Stripe's PaymentIntent API reference](https://stripe.com/docs/api/payment_intents) for the
+server-side counterpart.
+
+---
+
+## Properties
+
+<ResponseField name="id" type="String?">
+  Unique identifier for the object. Format: `pi_...`.
+</ResponseField>
+
+<ResponseField name="clientSecret" type="String?">
+  The client secret for this `PaymentIntent`. Used client-side to retrieve or confirm the intent.
+  Never store, log, or expose this to anyone other than the customer. Ensure TLS is enabled on
+  any page that handles it.
+</ResponseField>
+
+<ResponseField name="amount" type="Long?">
+  Amount intended to be collected, in the smallest currency unit (e.g. cents for USD). A value of
+  `1099` represents `$10.99`.
+</ResponseField>
+
+<ResponseField name="currency" type="String?">
+  Three-letter lowercase ISO 4217 currency code, e.g. `"usd"`.
+</ResponseField>
+
+<ResponseField name="status" type="StripeIntent.Status?">
+  Current status of the `PaymentIntent`. See [Status values](#status-values) below.
+</ResponseField>
+
+<ResponseField name="paymentMethodId" type="String?">
+  ID of the payment method attached to this intent, e.g. `"pm_..."`.
+</ResponseField>
+
+<ResponseField name="paymentMethod" type="PaymentMethod?">
+  The expanded `PaymentMethod` object when available (populated only when the intent is retrieved
+  with `expand = listOf("payment_method")`).
+</ResponseField>
+
+<ResponseField name="captureMethod" type="PaymentIntent.CaptureMethod">
+  Controls when funds are captured. Defaults to `Automatic`.
+
+  | Value | Description |
+  |---|---|
+  | `Automatic` | Stripe captures funds immediately when the customer authorizes. |
+  | `AutomaticAsync` | Asynchronous capture — lower latency, recommended. |
+  | `Manual` | Places a hold; you must call capture separately. |
+</ResponseField>
+
+<ResponseField name="confirmationMethod" type="PaymentIntent.ConfirmationMethod">
+  `Automatic` (default) allows confirmation with a publishable key. `Manual` requires server-side
+  confirmation with a secret key.
+</ResponseField>
+
+<ResponseField name="setupFutureUsage" type="StripeIntent.Usage?">
+  Indicates whether the payment method will be reused. `OnSession`, `OffSession`, or `null`.
+</ResponseField>
+
+<ResponseField name="lastPaymentError" type="PaymentIntent.Error?">
+  The error from the most recent failed confirmation attempt, if any.
+
+  <Expandable title="Error properties">
+    <ResponseField name="charge" type="String?">
+      For card errors, the ID of the failed charge.
+    </ResponseField>
+    <ResponseField name="code" type="String?">
+      Short string identifying the [error code](https://stripe.com/docs/error-codes).
+    </ResponseField>
+    <ResponseField name="declineCode" type="String?">
+      Card issuer's decline reason, when provided.
+    </ResponseField>
+    <ResponseField name="message" type="String?">
+      Human-readable message. For card errors, safe to show to your customer.
+    </ResponseField>
+    <ResponseField name="type" type="PaymentIntent.Error.Type?">
+      Error type: `CardError`, `ApiError`, `AuthenticationError`, `InvalidRequestError`, etc.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="description" type="String?">
+  An arbitrary string attached to the object, often useful for displaying to users.
+</ResponseField>
+
+<ResponseField name="receiptEmail" type="String?">
+  Email address to which the receipt for the resulting payment will be sent.
+</ResponseField>
+
+<ResponseField name="shipping" type="PaymentIntent.Shipping?">
+  Shipping information attached to this intent.
+</ResponseField>
+
+<ResponseField name="isLiveMode" type="Boolean">
+  `true` if the object exists in live mode; `false` in test mode.
+</ResponseField>
+
+<ResponseField name="created" type="Long">
+  Unix timestamp (seconds) when the object was created.
+</ResponseField>
+
+---
+
+## Status values
+
+`StripeIntent.Status` is a shared enum used by both `PaymentIntent` and `SetupIntent`.
+
+| Status | Description |
+|---|---|
+| `RequiresPaymentMethod` | No payment method attached yet. |
+| `RequiresConfirmation` | Ready to confirm (manual confirmation flow). |
+| `RequiresAction` | Customer action required (e.g. 3DS authentication). |
+| `Processing` | Confirmation submitted, awaiting processor response. |
+| `RequiresCapture` | Payment authorized; awaiting capture (manual capture flow). |
+| `Succeeded` | Payment completed successfully. |
+| `Canceled` | Intent was canceled. |
+
+---
+
+## Checking status after confirmation
+
+```kotlin
+stripe.onPaymentResult(
+    requestCode,
+    data,
+    object : ApiResultCallback<PaymentIntentResult> {
+        override fun onSuccess(result: PaymentIntentResult) {
+            val intent = result.intent
+            when (intent.status) {
+                StripeIntent.Status.Succeeded -> showReceipt()
+                StripeIntent.Status.RequiresAction -> {
+                    // Should not reach here — the SDK handles next actions automatically
+                }
+                StripeIntent.Status.RequiresPaymentMethod -> {
+                    // Card was declined; ask the customer to try again
+                    showDeclinedMessage(intent.lastPaymentError?.message)
+                }
+                else -> showGenericError()
+            }
+        }
+
+        override fun onError(e: Exception) {
+            showError(e.message)
+        }
+    }
+)
+```
+
+<Warning>
+  A `Succeeded` status on the client does not guarantee funds have been captured. Always listen
+  to the [`payment_intent.succeeded`](https://stripe.com/docs/api/events/types#event_types-payment_intent.succeeded)
+  webhook before fulfilling an order.
+</Warning>
+
+---
+
+## Parsing from JSON
+
+```kotlin
+val paymentIntent: PaymentIntent? = PaymentIntent.fromJson(jsonObject)
+```
+
+<ParamField path="jsonObject" type="JSONObject?">
+  A `JSONObject` representation of the `PaymentIntent` API response.
+</ParamField>

@@ -1,0 +1,157 @@
+---
+title: "SetupIntent"
+description: "Model object representing a Stripe SetupIntent, which guides the process of saving a payment method for future payments."
+---
+
+A `SetupIntent` object is returned from `Stripe.retrieveSetupIntent()`, from
+`SetupIntentResult.intent` after confirmation, or from `SetupIntent.fromJson()`. It represents
+the lifecycle of saving a customer's payment credentials so you can charge them later.
+
+See [Stripe's SetupIntent API reference](https://stripe.com/docs/api/setup_intents) for the
+server-side counterpart.
+
+---
+
+## Properties
+
+<ResponseField name="id" type="String?">
+  Unique identifier for the object. Format: `seti_...`.
+</ResponseField>
+
+<ResponseField name="clientSecret" type="String?">
+  The client secret for this `SetupIntent`. Used client-side to retrieve or confirm the intent.
+  Never store, log, or expose this to anyone other than the customer. Ensure TLS is enabled on
+  any page that handles it.
+</ResponseField>
+
+<ResponseField name="status" type="StripeIntent.Status?">
+  Current status of the `SetupIntent`. See [Status values](#status-values) below.
+</ResponseField>
+
+<ResponseField name="paymentMethodId" type="String?">
+  ID of the payment method associated with this intent, e.g. `"pm_..."`.
+</ResponseField>
+
+<ResponseField name="paymentMethod" type="PaymentMethod?">
+  The expanded `PaymentMethod` object, populated only when retrieved with
+  `expand = listOf("payment_method")`.
+</ResponseField>
+
+<ResponseField name="usage" type="StripeIntent.Usage?">
+  Indicates how the saved payment method will be used.
+
+  | Value | Description |
+  |---|---|
+  | `OnSession` | Payment method will be reused only when the customer is present in your checkout flow. |
+  | `OffSession` | Payment method may be reused when the customer is not present. Default. |
+  | `OneTime` | Payment method is not intended for reuse. |
+</ResponseField>
+
+<ResponseField name="cancellationReason" type="SetupIntent.CancellationReason?">
+  Reason for cancellation, if the intent was canceled.
+
+  Possible values: `Duplicate`, `RequestedByCustomer`, `Abandoned`.
+</ResponseField>
+
+<ResponseField name="lastSetupError" type="SetupIntent.Error?">
+  The error from the most recent failed confirmation attempt, if any.
+
+  <Expandable title="Error properties">
+    <ResponseField name="code" type="String?">
+      Short string identifying the [error code](https://stripe.com/docs/error-codes).
+    </ResponseField>
+    <ResponseField name="declineCode" type="String?">
+      Card issuer's decline reason, when provided.
+    </ResponseField>
+    <ResponseField name="docUrl" type="String?">
+      URL to more information about the reported error code.
+    </ResponseField>
+    <ResponseField name="message" type="String?">
+      Human-readable message. For card errors, safe to show to your customer.
+    </ResponseField>
+    <ResponseField name="param" type="String?">
+      The parameter related to the error, useful for displaying error messages near the correct
+      form field.
+    </ResponseField>
+    <ResponseField name="paymentMethod" type="PaymentMethod?">
+      The `PaymentMethod` involved in the error, if any.
+    </ResponseField>
+    <ResponseField name="type" type="SetupIntent.Error.Type?">
+      Error type: `CardError`, `ApiError`, `AuthenticationError`, `InvalidRequestError`, etc.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="description" type="String?">
+  An arbitrary string attached to the object.
+</ResponseField>
+
+<ResponseField name="isLiveMode" type="Boolean">
+  `true` if the object exists in live mode; `false` in test mode.
+</ResponseField>
+
+<ResponseField name="created" type="Long">
+  Unix timestamp (seconds) when the object was created.
+</ResponseField>
+
+---
+
+## Status values
+
+`StripeIntent.Status` is shared between `PaymentIntent` and `SetupIntent`.
+
+| Status | Description |
+|---|---|
+| `RequiresPaymentMethod` | No payment method attached yet. |
+| `RequiresConfirmation` | Ready to confirm (manual confirmation flow). |
+| `RequiresAction` | Customer action required (e.g. 3DS authentication). |
+| `Processing` | Confirmation submitted, awaiting processor response. |
+| `Succeeded` | Payment method saved successfully. |
+| `Canceled` | Intent was canceled. |
+
+<Note>
+  `RequiresCapture` is only relevant for `PaymentIntent` and does not apply to `SetupIntent`.
+</Note>
+
+---
+
+## Checking status after confirmation
+
+```kotlin
+stripe.onSetupResult(
+    requestCode,
+    data,
+    object : ApiResultCallback<SetupIntentResult> {
+        override fun onSuccess(result: SetupIntentResult) {
+            val intent = result.intent
+            when (intent.status) {
+                StripeIntent.Status.Succeeded -> {
+                    // Payment method saved — store intent.paymentMethodId on your server
+                    savePaymentMethodToServer(intent.paymentMethodId)
+                }
+                StripeIntent.Status.RequiresPaymentMethod -> {
+                    // Setup failed; ask customer to try a different card
+                    showError(intent.lastSetupError?.message)
+                }
+                else -> showGenericError()
+            }
+        }
+
+        override fun onError(e: Exception) {
+            showError(e.message)
+        }
+    }
+)
+```
+
+---
+
+## Parsing from JSON
+
+```kotlin
+val setupIntent: SetupIntent? = SetupIntent.fromJson(jsonObject)
+```
+
+<ParamField path="jsonObject" type="JSONObject?">
+  A `JSONObject` representation of the `SetupIntent` API response.
+</ParamField>

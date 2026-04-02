@@ -1,0 +1,77 @@
+---
+title: "Card Scanning"
+description: "Card scanning via StripeCardScan has been removed as of SDK v22.0.0. Card scanning is now available through Google Pay."
+---
+
+<Warning>
+  **The `stripecardscan` module was removed in SDK v22.0.0.** `CardScanSheet` and all related classes no longer exist. Card scanning is now provided through Google Pay Card Recognition.
+</Warning>
+
+## What changed
+
+In SDK v22.0.0, the standalone `stripecardscan` module was removed. Card number scanning is now integrated into Stripe's payment UI surfaces (PaymentSheet and EmbeddedPaymentElement) via [Google Pay Card Recognition](https://developers.google.com/pay/payment-card-recognition/debit-credit-card-recognition).
+
+## Card scanning through PaymentSheet (recommended)
+
+If you have Google Pay enabled in your PaymentSheet integration, card scanning is available automatically on eligible devices — no additional configuration required.
+
+```kotlin
+val config = PaymentSheet.Configuration.Builder("My Store")
+    .googlePay(
+        PaymentSheet.GooglePayConfiguration(
+            environment = PaymentSheet.GooglePayConfiguration.Environment.Production,
+            countryCode = "US"
+        )
+    )
+    .build()
+
+paymentSheet.presentWithPaymentIntent(clientSecret, config)
+```
+
+<Note>
+  Card scanning will only appear in builds signed with the same signing key registered in the [Google Pay & Wallet Console](https://pay.google.com/business/console). Debug builds using a different signing key will not show the scan option.
+</Note>
+
+## Migrating from CardScanSheet
+
+If your app used `CardScanSheet` directly, follow the steps below.
+
+### 1. Remove the old dependency
+
+Remove the `stripecardscan` module from your `build.gradle`:
+
+```groovy build.gradle
+dependencies {
+    // Remove this line
+    // implementation("com.stripe:stripecardscan:VERSION")
+}
+```
+
+### 2. Add Google Pay API access
+
+1. [Request production access](https://developers.google.com/pay/api/android/guides/test-and-deploy/request-prod-access) to the Google Pay API via the Google Pay & Wallet Console.
+2. Add the Google Play Services Wallet dependency and enable the API in your `AndroidManifest.xml`:
+
+```xml AndroidManifest.xml
+<application>
+    <meta-data
+        android:name="com.google.android.gms.wallet.api.enabled"
+        android:value="true" />
+</application>
+```
+
+### 3. Use card scanning via Google Pay
+
+Card scanning is now surfaced automatically through PaymentSheet and EmbeddedPaymentElement when Google Pay is configured. There is no separate scan SDK to call.
+
+For apps that previously integrated `CardScanSheet` directly without PaymentSheet, see the full [CardScan to Google Pay Card Recognition migration guide](https://github.com/stripe/stripe-android/blob/master/stripecardscan/MIGRATION_GUIDE.md).
+
+## Eligibility
+
+Google Pay Card Recognition is available on eligible devices. Availability depends on:
+
+- The device having Google Play Services installed
+- The app being signed with a key registered in the Google Pay & Wallet Console
+- The user's Google account configuration
+
+See the [Google Pay API constraints](https://developers.google.com/pay/payment-card-recognition/debit-credit-card-recognition) for the complete list of eligibility requirements.

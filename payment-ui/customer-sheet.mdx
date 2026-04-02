@@ -1,0 +1,239 @@
+---
+title: "CustomerSheet"
+description: "A prebuilt bottom sheet that lets customers view, add, update, and remove their saved payment methods."
+---
+
+## Overview
+
+`CustomerSheet` is a drop-in class that presents a bottom sheet for managing a customer's saved payment methods. It handles displaying existing cards, adding new ones via a `SetupIntent`, editing card details, and removing methods — without you needing to build any of that UI.
+
+<CardGroup cols={2}>
+  <Card title="CustomerSheet gives you" icon="credit-card">
+    - A full saved payment method management UI
+    - Google Pay as an optional payment option
+    - A `CustomerSheetResult` with the customer's selection
+  </Card>
+  <Card title="You provide" icon="server">
+    - A `CustomerSessionProvider` (recommended) or a `CustomerAdapter`
+    - A `CustomerSheet.Configuration` with your business name and UI options
+  </Card>
+</CardGroup>
+
+## Integration
+
+<Steps>
+  <Step title="Implement CustomerSessionProvider">
+    The recommended integration uses `CustomerSheet.CustomerSessionProvider`. Implement it to provide a Customer Session client secret (from your server) and a `SetupIntent` client secret when the customer wants to add a new payment method.
+
+    ```kotlin CustomerSessionProvider.kt
+    import com.stripe.android.customersheet.CustomerSheet
+
+    class MyCustomerSessionProvider : CustomerSheet.CustomerSessionProvider() {
+
+        override suspend fun providesCustomerSessionClientSecret():
+            Result<CustomerSheet.CustomerSessionClientSecret> {
+            // Call your server to create a CustomerSession and return the client secret
+            return try {
+                val response = yourApi.createCustomerSession()
+                Result.success(
+                    CustomerSheet.CustomerSessionClientSecret.create(
+                        customerId = response.customerId,
+                        clientSecret = response.customerSessionClientSecret
+                    )
+                )
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+        }
+
+        override suspend fun provideSetupIntentClientSecret(customerId: String): Result<String> {
+            // Call your server to create a SetupIntent for this customer
+            return try {
+                val clientSecret = yourApi.createSetupIntent(customerId)
+                Result.success(clientSecret)
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+        }
+    }
+    ```
+
+    <Note>
+      `CustomerSessionProvider` is the recommended approach. It uses Stripe's Customer Sessions API to securely access saved payment methods. If your backend cannot support Customer Sessions, use `CustomerAdapter` instead — see [CustomerAdapter](#using-customeradapter).
+    </Note>
+  </Step>
+
+  <Step title="Create a CustomerSheet instance">
+    Create the `CustomerSheet` in your Activity or Fragment's `onCreate`. Pass your `CustomerSessionProvider` implementation and a result callback.
+
+    ```kotlin CheckoutActivity.kt
+    import com.stripe.android.customersheet.CustomerSheet
+    import com.stripe.android.customersheet.CustomerSheetResult
+
+    class CheckoutActivity : ComponentActivity() {
+
+        private lateinit var customerSheet: CustomerSheet
+
+        override fun onCreate(savedInstanceState: Bundle?) {
+            super.onCreate(savedInstanceState)
+
+            customerSheet = CustomerSheet.create(
+                activity = this,
+                customerSessionProvider = MyCustomerSessionProvider(),
+                callback = ::onCustomerSheetResult
+            )
+        }
+
+        private fun onCustomerSheetResult(result: CustomerSheetResult) {
+            when (result) {
+                is CustomerSheetResult.Selected -> {
+                    // result.selection contains the customer's chosen payment option
+                    val selection = result.selection
+                }
+                is CustomerSheetResult.Canceled -> {
+                    // Customer dismissed the sheet. result.selection holds their prior selection.
+                }
+                is CustomerSheetResult.Failed -> {
+                    showError(result.exception.message)
+                }
+            }
+        }
+    }
+    ```
+  </Step>
+
+  <Step title="Configure and present the sheet">
+    Before calling `present()`, call `configure()` with a `CustomerSheet.Configuration`. You can call `configure()` multiple times to update the configuration.
+
+    ```kotlin
+    val config = CustomerSheet.Configuration.builder("Example Store")
+        .googlePayEnabled(true)
+        .headerTextForSelectionScreen("Manage payment methods")
+        .build()
+
+    customerSheet.configure(config)
+    customerSheet.present()
+    ```
+  </Step>
+
+  <Step title="Handle CustomerSheetResult">
+    The callback receives one of three results:
+
+    | Result | Meaning |
+    |---|---|
+    | `CustomerSheetResult.Selected` | The customer selected or confirmed a payment option. `result.selection` contains the selection, or `null` if they cleared it. |
+    | `CustomerSheetResult.Canceled` | The customer dismissed the sheet. `result.selection` reflects the selection at the time of dismissal. |
+    | `CustomerSheetResult.Failed` | An error occurred. Inspect `result.exception`. |
+
+    The `selection` field is a `PaymentOptionSelection`, which is either:
+    - `PaymentOptionSelection.PaymentMethod` — a Stripe `PaymentMethod` with a `paymentOption` display object.
+    - `PaymentOptionSelection.GooglePay` — Google Pay was selected.
+  </Step>
+</Steps>
+
+## Retrieving the saved selection without presenting
+
+You can fetch the customer's saved payment option without showing the sheet. This is useful for displaying the current selection on your checkout screen before the customer opens the sheet.
+
+```kotlin
+// Must call configure() before retrievePaymentOptionSelection()
+customerSheet.configure(config)
+
+val result = customerSheet.retrievePaymentOptionSelection()
+when (result) {
+    is CustomerSheetResult.Selected -> {
+        val selection = result.selection // null if no saved selection
+    }
+    is CustomerSheetResult.Failed -> {
+        showError(result.exception.message)
+    }
+    else -> Unit
+}
+```
+
+## Using CustomerAdapter
+
+If your backend cannot provide Customer Sessions, implement the `CustomerAdapter` interface instead. `CustomerAdapter` is a bridge to your server that provides the full set of CRUD operations for saved payment methods.
+
+```kotlin
+import com.stripe.android.customersheet.CustomerAdapter
+
+val customerAdapter = CustomerAdapter.create(
+    context = this,
+    customerEphemeralKeyProvider = {
+        // Return a CustomerEphemeralKey from your server
+        val response = yourApi.getEphemeralKey()
+        CustomerAdapter.Result.success(
+            CustomerEphemeralKey.create(
+                customerId = response.customerId,
+                ephemeralKeySecret = response.ephemeralKeySecret
+            )
+        )
+    },
+    setupIntentClientSecretProvider = { customerId ->
+        // Return a SetupIntent client secret for this customer
+        val secret = yourApi.createSetupIntent(customerId)
+        CustomerAdapter.Result.success(secret)
+    }
+)
+
+customerSheet = CustomerSheet.create(
+    activity = this,
+    customerAdapter = customerAdapter,
+    callback = ::onCustomerSheetResult
+)
+```
+
+If you need full control over all backend operations, you can implement the `CustomerAdapter` interface yourself:
+
+| Method | Purpose |
+|---|---|
+| `retrievePaymentMethods()` | Return the customer's attached payment methods. |
+| `attachPaymentMethod(paymentMethodId)` | Attach a new payment method to the customer. |
+| `detachPaymentMethod(paymentMethodId)` | Detach a payment method from the customer. |
+| `updatePaymentMethod(paymentMethodId, params)` | Update a payment method (e.g., update billing details). |
+| `setSelectedPaymentOption(paymentOption)` | Persist the customer's default selection locally. |
+| `retrieveSelectedPaymentOption()` | Load the persisted default selection. |
+| `setupIntentClientSecretForCustomerAttach()` | Provide a `SetupIntent` client secret for attaching new payment methods. |
+
+## Configuration options
+
+Build a `CustomerSheet.Configuration` using `CustomerSheet.Configuration.builder(merchantDisplayName)`:
+
+```kotlin
+CustomerSheet.Configuration.builder("Example Store")
+    .googlePayEnabled(true)
+    .headerTextForSelectionScreen("Choose a payment method")
+    .appearance(PaymentSheet.Appearance.Builder().build())
+    .defaultBillingDetails(PaymentSheet.BillingDetails(name = "Jane Doe"))
+    .billingDetailsCollectionConfiguration(
+        PaymentSheet.BillingDetailsCollectionConfiguration(
+            name = PaymentSheet.BillingDetailsCollectionConfiguration.CollectionMode.Always
+        )
+    )
+    .preferredNetworks(listOf(CardBrand.Visa))
+    .paymentMethodOrder(listOf("card"))
+    .build()
+```
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `merchantDisplayName` | `String` | App name | Your customer-facing business name, shown at the top of the sheet. |
+| `googlePayEnabled` | `Boolean` | `false` | When `true`, Google Pay is displayed as a selectable payment option. |
+| `headerTextForSelectionScreen` | `String?` | `null` | Custom text displayed at the top of the payment method selection screen. |
+| `appearance` | `PaymentSheet.Appearance` | Stripe defaults | Visual customization — colors, fonts, shapes. See [Appearance & Customization](/payment-ui/customization). |
+| `defaultBillingDetails` | `PaymentSheet.BillingDetails` | Empty | Pre-populated billing details. |
+| `billingDetailsCollectionConfiguration` | `PaymentSheet.BillingDetailsCollectionConfiguration` | Automatic | Controls which billing fields are collected when adding a new payment method. |
+| `preferredNetworks` | `List<CardBrand>` | Empty | Preferred card networks for co-branded cards when the customer has not chosen a network. |
+| `paymentMethodOrder` | `List<String>` | Stripe order | Override the display order of payment method types. |
+| `cardBrandAcceptance` | `CardBrandAcceptance` | All | Restrict which card brands are accepted. Client-side only. |
+
+## Resetting customer state
+
+In a single-Activity app, call `resetCustomer()` when leaving the customer management workflow to clear cached session state.
+
+```kotlin
+customerSheet.resetCustomer()
+```
+
+In a multi-Activity app, this is not required — `CustomerSheet` handles cleanup automatically.

@@ -1,0 +1,241 @@
+---
+title: "FlowController"
+description: "Headless payment flow that gives you full control over the UI while the SDK handles intent confirmation."
+---
+
+`PaymentSheet.FlowController` separates the payment option selection UI from the confirmation step.
+This lets you embed the "Select a payment method" button anywhere in your own checkout UI and
+trigger confirmation independently — for example, as part of an order summary screen.
+
+---
+
+## Creating a FlowController
+
+Use `PaymentSheet.FlowController.Builder` to create an instance. Like `PaymentSheet`, the builder
+must be invoked during Activity/Fragment initialization.
+
+<Tabs>
+  <Tab title="Activity">
+    ```kotlin
+    class CheckoutActivity : AppCompatActivity() {
+        private lateinit var flowController: PaymentSheet.FlowController
+
+        override fun onCreate(savedInstanceState: Bundle?) {
+            super.onCreate(savedInstanceState)
+
+            flowController = PaymentSheet.FlowController
+                .Builder(
+                    resultCallback = ::onPaymentResult,
+                    paymentOptionCallback = ::onPaymentOptionSelected
+                )
+                .build(this)
+        }
+
+        private fun onPaymentOptionSelected(option: PaymentOption?) {
+            // Update your UI to show the selected payment method
+        }
+
+        private fun onPaymentResult(result: PaymentSheetResult) {
+            when (result) {
+                is PaymentSheetResult.Completed -> showSuccess()
+                is PaymentSheetResult.Canceled  -> { /* no-op */ }
+                is PaymentSheetResult.Failed    -> showError(result.error)
+            }
+        }
+    }
+    ```
+  </Tab>
+  <Tab title="Fragment">
+    ```kotlin
+    flowController = PaymentSheet.FlowController
+        .Builder(::onPaymentResult, ::onPaymentOptionSelected)
+        .build(this)
+    ```
+  </Tab>
+  <Tab title="Compose">
+    Use `FlowController.Builder(...).build()` inside a `@Composable` function:
+
+    ```kotlin
+    @Composable
+    fun CheckoutScreen() {
+        val flowController = remember {
+            PaymentSheet.FlowController.Builder(
+                resultCallback = ::onPaymentResult,
+                paymentOptionCallback = ::onPaymentOptionSelected
+            )
+        }.build()
+    }
+    ```
+  </Tab>
+</Tabs>
+
+<Note>
+  The standalone `rememberPaymentSheetFlowController` function is deprecated. Use
+  `FlowController.Builder(...).build()` instead.
+</Note>
+
+---
+
+## Configuring the FlowController
+
+You must configure the `FlowController` before calling `presentPaymentOptions()` or `confirm()`.
+
+### configureWithPaymentIntent
+
+```kotlin
+flowController.configureWithPaymentIntent(
+    paymentIntentClientSecret = "pi_..._secret_...",
+    configuration = PaymentSheet.Configuration("My Shop"),
+    callback = { success, error ->
+        if (success) {
+            updatePaymentOptionUI(flowController.getPaymentOption())
+        }
+    }
+)
+```
+
+<ParamField path="paymentIntentClientSecret" type="String" required>
+  The client secret of the `PaymentIntent` created on your server.
+</ParamField>
+
+<ParamField path="configuration" type="PaymentSheet.Configuration?">
+  Optional sheet configuration.
+</ParamField>
+
+<ParamField path="callback" type="ConfigCallback" required>
+  Called with `success = true` once the controller is ready, or `success = false` with a non-null
+  `error` if loading failed.
+</ParamField>
+
+### configureWithSetupIntent
+
+```kotlin
+flowController.configureWithSetupIntent(
+    setupIntentClientSecret = "seti_..._secret_...",
+    configuration = null,
+    callback = { success, error -> /* ... */ }
+)
+```
+
+<ParamField path="setupIntentClientSecret" type="String" required>
+  The client secret of the `SetupIntent` created on your server.
+</ParamField>
+
+<ParamField path="configuration" type="PaymentSheet.Configuration?">
+  Optional sheet configuration.
+</ParamField>
+
+<ParamField path="callback" type="ConfigCallback" required>
+  Called when configuration completes.
+</ParamField>
+
+### configureWithIntentConfiguration
+
+Use this for deferred intent creation flows.
+
+```kotlin
+flowController.configureWithIntentConfiguration(
+    intentConfiguration = PaymentSheet.IntentConfiguration(
+        mode = PaymentSheet.IntentConfiguration.Mode.Payment(
+            amount = 5000,
+            currency = "usd"
+        )
+    ),
+    callback = { success, error -> /* ... */ }
+)
+```
+
+---
+
+## Methods
+
+### getPaymentOption
+
+Returns the customer's currently selected payment option, or `null` if none has been selected yet.
+Call this after a successful `configure` callback to populate your UI.
+
+```kotlin
+val option: PaymentOption? = flowController.getPaymentOption()
+option?.let {
+    paymentMethodButton.text = it.label
+    paymentMethodButton.setImageDrawable(it.icon())
+}
+```
+
+Returns `PaymentOption?`
+
+### presentPaymentOptions
+
+Present a sheet where the customer selects an existing payment method or adds a new one. The
+`paymentOptionCallback` passed to the builder is invoked when the sheet closes.
+
+```kotlin
+paymentMethodButton.setOnClickListener {
+    flowController.presentPaymentOptions()
+}
+```
+
+### confirm
+
+Confirm the payment or setup with the currently selected payment option. Calls the
+`paymentResultCallback` when finished.
+
+```kotlin
+payButton.setOnClickListener {
+    flowController.confirm()
+}
+```
+
+<Warning>
+  `confirm()` throws if no payment option has been selected. Always check
+  `getPaymentOption() != null` before calling it.
+</Warning>
+
+---
+
+## PaymentOption
+
+The object returned by `getPaymentOption()` describes the customer's selected payment method.
+
+<ResponseField name="label" type="String">
+  A human-readable description of the payment method, e.g. `"···· 4242"` for a Visa card.
+</ResponseField>
+
+<ResponseField name="paymentMethodType" type="String">
+  The payment method type string, e.g. `"card"`, `"google_pay"`.
+</ResponseField>
+
+<ResponseField name="billingDetails" type="PaymentSheet.BillingDetails?">
+  Billing details associated with the selected payment method, if available.
+</ResponseField>
+
+<ResponseField name="drawableResourceId" type="Int">
+  **Deprecated.** Use `icon()` or `iconPainter` instead.
+</ResponseField>
+
+```kotlin
+// Icon as a Drawable (traditional Views)
+imageView.setImageDrawable(paymentOption.icon())
+
+// Icon as a Compose Painter
+Image(painter = paymentOption.iconPainter, contentDescription = paymentOption.label)
+```
+
+---
+
+## FlowController.ConfigCallback
+
+```kotlin
+fun interface ConfigCallback {
+    fun onConfigured(success: Boolean, error: Throwable?)
+}
+```
+
+<ResponseField name="success" type="Boolean">
+  `true` if the controller is configured and ready. `false` if an error occurred.
+</ResponseField>
+
+<ResponseField name="error" type="Throwable?">
+  Non-null when `success` is `false`. Describes why configuration failed (e.g. network error,
+  invalid client secret).
+</ResponseField>

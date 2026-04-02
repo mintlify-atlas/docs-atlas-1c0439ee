@@ -1,0 +1,211 @@
+---
+title: "SetupIntents"
+description: "Save payment methods for future use on Android by confirming SetupIntents with the Stripe SDK."
+---
+
+A `SetupIntent` saves a customer's payment method for future charges without making a payment. Use it to build subscription sign-up flows, store a card on file, or set up a payment method for off-session use.
+
+## Flow
+
+<Steps>
+  <Step title="Create a SetupIntent on your server">
+    Call the Stripe API from your backend to create a `SetupIntent`. Return its `client_secret` to your Android app.
+  </Step>
+  <Step title="Collect payment details in your app">
+    Build `ConfirmSetupIntentParams` from the customer's payment details.
+  </Step>
+  <Step title="Confirm the SetupIntent on the client">
+    Call `stripe.confirmSetupIntent()` or `paymentLauncher.confirm()`. The SDK handles any required authentication automatically.
+  </Step>
+  <Step title="Handle the result">
+    On success, the payment method is saved to the customer and returned in the `SetupIntentResult`. Store the `PaymentMethod.id` on your server to charge the customer later.
+  </Step>
+</Steps>
+
+## Confirming a SetupIntent
+
+### With PaymentLauncher (recommended)
+
+```kotlin
+import com.stripe.android.payments.paymentlauncher.PaymentLauncher
+import com.stripe.android.payments.paymentlauncher.PaymentResult
+
+class SaveCardActivity : ComponentActivity() {
+
+    private lateinit var paymentLauncher: PaymentLauncher
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        paymentLauncher = PaymentLauncher.create(
+            activity = this,
+            publishableKey = "pk_test_...",
+            callback = ::onPaymentResult
+        )
+    }
+
+    private fun saveCard(params: ConfirmSetupIntentParams) {
+        paymentLauncher.confirm(params)
+    }
+
+    private fun onPaymentResult(paymentResult: PaymentResult) {
+        when (paymentResult) {
+            is PaymentResult.Completed -> {
+                // Payment method saved successfully
+            }
+            is PaymentResult.Failed -> {
+                val error = paymentResult.throwable
+            }
+            is PaymentResult.Canceled -> { }
+        }
+    }
+}
+```
+
+### With the Stripe class
+
+```kotlin
+stripe.confirmSetupIntent(
+    activity = this,
+    confirmSetupIntentParams = ConfirmSetupIntentParams.create(
+        paymentMethodCreateParams = PaymentMethodCreateParams.create(card),
+        clientSecret = clientSecret
+    )
+)
+```
+
+Handle the result in `onActivityResult`:
+
+```kotlin
+override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+    super.onActivityResult(requestCode, resultCode, data)
+
+    stripe.onSetupResult(requestCode, data, object : ApiResultCallback<SetupIntentResult> {
+        override fun onSuccess(result: SetupIntentResult) {
+            val setupIntent = result.intent
+            if (setupIntent.status == StripeIntent.Status.Succeeded) {
+                // Payment method is saved; store the paymentMethodId on your server
+                val paymentMethodId = setupIntent.paymentMethodId
+            }
+        }
+        override fun onError(e: Exception) {
+            // handle StripeException
+        }
+    })
+}
+```
+
+## Building ConfirmSetupIntentParams
+
+<Tabs>
+  <Tab title="With new PaymentMethodCreateParams">
+    Use this to create and attach a new payment method in one step.
+
+    ```kotlin
+    val card = PaymentMethodCreateParams.Card.Builder()
+        .setNumber("4242424242424242")
+        .setExpiryMonth(12)
+        .setExpiryYear(2026)
+        .setCvc("123")
+        .build()
+
+    val params = ConfirmSetupIntentParams.create(
+        paymentMethodCreateParams = PaymentMethodCreateParams.create(card),
+        clientSecret = clientSecret
+    )
+    ```
+  </Tab>
+  <Tab title="With an existing PaymentMethod ID">
+    Use this to attach a payment method the customer has already created.
+
+    ```kotlin
+    val params = ConfirmSetupIntentParams.create(
+        paymentMethodId = "pm_...",
+        clientSecret = clientSecret
+    )
+    ```
+  </Tab>
+  <Tab title="With an already-attached PaymentMethod">
+    Use this when the SetupIntent already has a PaymentMethod attached server-side.
+
+    ```kotlin
+    val params = ConfirmSetupIntentParams.create(
+        clientSecret = clientSecret,
+        paymentMethodType = PaymentMethod.Type.Card
+    )
+    ```
+  </Tab>
+  <Tab title="Without a PaymentMethod">
+    Use this when the PaymentMethod will be attached by your server before you confirm.
+
+    ```kotlin
+    val params = ConfirmSetupIntentParams.createWithoutPaymentMethod(
+        clientSecret = clientSecret
+    )
+    ```
+  </Tab>
+</Tabs>
+
+### Key fields on ConfirmSetupIntentParams
+
+| Field | Type | Description |
+|---|---|---|
+| `clientSecret` | `String` | The SetupIntent's client secret. **Required.** |
+| `paymentMethodId` | `String?` | ID of an existing PaymentMethod to attach. |
+| `paymentMethodCreateParams` | `PaymentMethodCreateParams?` | Params to create a new PaymentMethod inline. |
+| `returnUrl` | `String?` | URL or app URI scheme for post-authentication redirect. |
+| `mandateData` | `MandateDataParams?` | Details about the Mandate to create. |
+| `mandateId` | `String?` | ID of an existing Mandate to use. |
+
+## Retrieving a SetupIntent
+
+Fetch a `SetupIntent` by client secret to inspect its current status.
+
+```kotlin
+// Async
+stripe.retrieveSetupIntent(
+    clientSecret = clientSecret,
+    callback = object : ApiResultCallback<SetupIntent> {
+        override fun onSuccess(result: SetupIntent) {
+            val paymentMethodId = result.paymentMethodId
+            val status = result.status // StripeIntent.Status.Succeeded, etc.
+        }
+        override fun onError(e: Exception) { }
+    }
+)
+
+// Synchronous (call from a background thread)
+val setupIntent = stripe.retrieveSetupIntentSynchronous(clientSecret)
+```
+
+## Handling next actions manually
+
+When your server confirms the SetupIntent and you only need to handle the `next_action`:
+
+```kotlin
+stripe.handleNextActionForSetupIntent(
+    activity = this,
+    clientSecret = clientSecret
+)
+```
+
+## Use cases
+
+<CardGroup cols={2}>
+  <Card title="Subscriptions" icon="arrows-rotate">
+    Save a card during sign-up and pass the resulting `paymentMethodId` to your server to attach to a subscription.
+  </Card>
+  <Card title="Recurring billing" icon="calendar">
+    Store a payment method for off-session charges. Set `usage = "off_session"` on the server-side SetupIntent to optimize the authentication flow.
+  </Card>
+  <Card title="Metered billing" icon="gauge">
+    Collect payment details upfront and charge at the end of each billing period without requiring the customer to be present.
+  </Card>
+  <Card title="Delayed fulfillment" icon="clock">
+    Save payment details when a customer places an order and charge only when the order ships.
+  </Card>
+</CardGroup>
+
+<Note>
+  After a SetupIntent succeeds, retrieve the `paymentMethodId` from `SetupIntent.paymentMethodId` and store it on your server. Use it in future `PaymentIntent` creation calls to charge the customer without requiring them to re-enter their payment details.
+</Note>

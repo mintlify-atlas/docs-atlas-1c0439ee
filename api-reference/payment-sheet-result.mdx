@@ -1,0 +1,99 @@
+---
+title: "PaymentSheetResult"
+description: "Sealed class representing the outcome of a PaymentSheet or FlowController payment attempt."
+---
+
+`PaymentSheetResult` is the sealed class delivered to the callback you pass to `PaymentSheet.Builder`
+or `PaymentSheet.FlowController.Builder`. It has three possible subtypes.
+
+```kotlin
+sealed class PaymentSheetResult {
+    class Completed : PaymentSheetResult()
+    class Canceled  : PaymentSheetResult()
+    class Failed(val error: Throwable) : PaymentSheetResult()
+}
+```
+
+---
+
+## Subtypes
+
+<ResponseField name="Completed" type="PaymentSheetResult.Completed">
+  The customer completed the payment or setup flow. The payment may still be processing at this
+  point — do not assume funds have moved. Transition your UI to a generic receipt or confirmation
+  screen and fulfill the order only after receiving a successful
+  [payment event from Stripe](https://stripe.com/docs/payments/handling-payment-events) via
+  webhook.
+</ResponseField>
+
+<ResponseField name="Canceled" type="PaymentSheetResult.Canceled">
+  The customer dismissed the sheet before completing the flow. No charge was attempted.
+</ResponseField>
+
+<ResponseField name="Failed" type="PaymentSheetResult.Failed">
+  An error occurred during the payment or setup attempt.
+
+  <Expandable title="Properties">
+    <ResponseField name="error" type="Throwable">
+      The underlying error. Display `error.localizedMessage` to the customer for recoverable errors
+      (e.g. declined card).
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+---
+
+## Handling results
+
+Use a `when` expression to branch on all three cases:
+
+```kotlin
+private fun onPaymentResult(result: PaymentSheetResult) {
+    when (result) {
+        is PaymentSheetResult.Completed -> {
+            // Payment flow finished — show your confirmation screen.
+            // Wait for a webhook before fulfilling the order.
+            showOrderConfirmationScreen()
+        }
+        is PaymentSheetResult.Canceled -> {
+            // Customer dismissed the sheet — no action required.
+        }
+        is PaymentSheetResult.Failed -> {
+            // Show a recoverable error message to the customer.
+            showErrorMessage(result.error.localizedMessage ?: "Payment failed")
+        }
+    }
+}
+```
+
+Kotlin's `when` expression is exhaustive on sealed classes, so the compiler enforces that you
+handle all cases.
+
+---
+
+## With FlowController
+
+The same callback type is used with `FlowController.Builder`:
+
+```kotlin
+val flowController = PaymentSheet.FlowController
+    .Builder(
+        resultCallback = { result ->
+            when (result) {
+                is PaymentSheetResult.Completed -> navigateToReceipt()
+                is PaymentSheetResult.Canceled  -> { /* user went back */ }
+                is PaymentSheetResult.Failed    -> showError(result.error)
+            }
+        },
+        paymentOptionCallback = { option ->
+            updatePaymentMethodRow(option)
+        }
+    )
+    .build(activity)
+```
+
+<Note>
+  `PaymentSheetResult.Completed` signals the **client-side** flow is done. Always listen to
+  [Stripe webhooks](https://stripe.com/docs/webhooks) for authoritative payment status before
+  delivering goods or services.
+</Note>

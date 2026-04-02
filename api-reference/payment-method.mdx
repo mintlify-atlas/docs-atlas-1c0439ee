@@ -1,0 +1,226 @@
+---
+title: "PaymentMethod"
+description: "Model object representing a Stripe PaymentMethod — a customer's reusable payment instrument."
+---
+
+`PaymentMethod` objects represent payment instruments that can be attached to `PaymentIntent` or
+`SetupIntent` objects to collect payments, or saved to a `Customer` for future use.
+
+See [Stripe's PaymentMethod API reference](https://stripe.com/docs/api/payment_methods) for the
+server-side counterpart.
+
+---
+
+## Properties
+
+<ResponseField name="id" type="String">
+  Unique identifier for the object. Format: `pm_...`.
+</ResponseField>
+
+<ResponseField name="type" type="PaymentMethod.Type?">
+  The type of the payment method. See [Type values](#type-values) below.
+</ResponseField>
+
+<ResponseField name="card" type="PaymentMethod.Card?">
+  Details about the card, present when `type == Type.Card`.
+
+  <Expandable title="Card properties">
+    <ResponseField name="brand" type="CardBrand">
+      The card brand. Common values: `Visa`, `MasterCard`, `AmericanExpress`, `Discover`,
+      `JCB`, `DinersClub`, `UnionPay`, `Unknown`.
+    </ResponseField>
+    <ResponseField name="last4" type="String?">
+      The last four digits of the card number.
+    </ResponseField>
+    <ResponseField name="expiryMonth" type="Int?">
+      Two-digit expiry month.
+    </ResponseField>
+    <ResponseField name="expiryYear" type="Int?">
+      Four-digit expiry year.
+    </ResponseField>
+    <ResponseField name="country" type="String?">
+      Two-letter ISO country code of the card-issuing country.
+    </ResponseField>
+    <ResponseField name="funding" type="String?">
+      Card funding type: `"credit"`, `"debit"`, `"prepaid"`, or `"unknown"`.
+    </ResponseField>
+    <ResponseField name="fingerprint" type="String?">
+      Uniquely identifies this card number. Use to detect whether two customers are using the
+      same card.
+    </ResponseField>
+    <ResponseField name="checks" type="PaymentMethod.Card.Checks?">
+      Results of CVC and address checks, when provided.
+    </ResponseField>
+    <ResponseField name="threeDSecureUsage" type="PaymentMethod.Card.ThreeDSecureUsage?">
+      Contains `isSupported: Boolean` indicating whether 3D Secure is supported.
+    </ResponseField>
+    <ResponseField name="networks" type="PaymentMethod.Card.Networks?">
+      Available card networks, useful for co-branded cards.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="billingDetails" type="PaymentMethod.BillingDetails?">
+  Billing information associated with this payment method.
+
+  <Expandable title="BillingDetails properties">
+    <ResponseField name="address" type="Address?">
+      Billing address.
+    </ResponseField>
+    <ResponseField name="email" type="String?">
+      Billing email address.
+    </ResponseField>
+    <ResponseField name="name" type="String?">
+      Cardholder or account holder full name.
+    </ResponseField>
+    <ResponseField name="phone" type="String?">
+      Billing phone number, including extension.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="customerId" type="String?">
+  The ID of the `Customer` this payment method is saved to. `null` when not attached to a customer.
+</ResponseField>
+
+<ResponseField name="liveMode" type="Boolean">
+  `true` if the object exists in live mode; `false` in test mode.
+</ResponseField>
+
+<ResponseField name="created" type="Long?">
+  Unix timestamp (seconds) when the object was created.
+</ResponseField>
+
+<ResponseField name="allowRedisplay" type="PaymentMethod.AllowRedisplay?">
+  Indicates whether this payment method can be shown again to the customer in a checkout flow.
+  Values: `UNSPECIFIED` (default), `LIMITED`, `ALWAYS`.
+</ResponseField>
+
+---
+
+## Type values
+
+`PaymentMethod.Type` is an enum covering all supported payment method types.
+
+<Tabs>
+  <Tab title="Cards">
+    | Type | `code` |
+    |---|---|
+    | `Card` | `"card"` |
+    | `CardPresent` | `"card_present"` |
+  </Tab>
+  <Tab title="Bank debits">
+    | Type | `code` |
+    |---|---|
+    | `SepaDebit` | `"sepa_debit"` |
+    | `AuBecsDebit` | `"au_becs_debit"` |
+    | `BacsDebit` | `"bacs_debit"` |
+    | `USBankAccount` | `"us_bank_account"` |
+  </Tab>
+  <Tab title="Wallets & BNPL">
+    | Type | `code` |
+    |---|---|
+    | `PayPal` | `"paypal"` |
+    | `Klarna` | `"klarna"` |
+    | `Affirm` | `"affirm"` |
+    | `AfterpayClearpay` | `"afterpay_clearpay"` |
+    | `CashAppPay` | `"cashapp"` |
+    | `AmazonPay` | `"amazon_pay"` |
+    | `RevolutPay` | `"revolut_pay"` |
+  </Tab>
+  <Tab title="Other">
+    | Type | `code` |
+    |---|---|
+    | `Ideal` | `"ideal"` |
+    | `Bancontact` | `"bancontact"` |
+    | `Fpx` | `"fpx"` |
+    | `P24` | `"p24"` |
+    | `Eps` | `"eps"` |
+    | `Oxxo` | `"oxxo"` |
+    | `Boleto` | `"boleto"` |
+    | `Konbini` | `"konbini"` |
+    | `Swish` | `"swish"` |
+    | `Twint` | `"twint"` |
+    | `Upi` | `"upi"` |
+    | `WeChatPay` | `"wechat_pay"` |
+    | `Alipay` | `"alipay"` |
+    | `GrabPay` | `"grabpay"` |
+    | `Link` | `"link"` |
+    | `MobilePay` | `"mobilepay"` |
+    | `Multibanco` | `"multibanco"` |
+    | `PayNow` | `"paynow"` |
+    | `PromptPay` | `"promptpay"` |
+    | `Blik` | `"blik"` |
+    | `Zip` | `"zip"` |
+    | `Wero` | `"wero"` |
+  </Tab>
+</Tabs>
+
+---
+
+## Creating a PaymentMethod
+
+Use `PaymentMethodCreateParams` to build the parameters, then call `Stripe.createPaymentMethod`.
+
+<CodeGroup>
+```kotlin Card
+val params = PaymentMethodCreateParams.create(
+    card = PaymentMethodCreateParams.Card(
+        number = "4242424242424242",
+        expiryMonth = 12,
+        expiryYear = 2026,
+        cvc = "123"
+    ),
+    billingDetails = PaymentMethod.BillingDetails(
+        name = "Jane Doe",
+        email = "jane@example.com"
+    )
+)
+
+stripe.createPaymentMethod(
+    paymentMethodCreateParams = params,
+    callback = object : ApiResultCallback<PaymentMethod> {
+        override fun onSuccess(result: PaymentMethod) {
+            // Send result.id to your server to attach to a PaymentIntent
+            sendPaymentMethodToServer(result.id)
+        }
+        override fun onError(e: Exception) {
+            showError(e.message)
+        }
+    }
+)
+```
+
+```kotlin SEPA Debit
+val params = PaymentMethodCreateParams.create(
+    sepaDebit = PaymentMethodCreateParams.SepaDebit(iban = "DE89370400440532013000"),
+    billingDetails = PaymentMethod.BillingDetails(name = "Jenny Rosen")
+)
+```
+
+```kotlin US Bank Account
+val params = PaymentMethodCreateParams.create(
+    usBankAccount = PaymentMethodCreateParams.USBankAccount(
+        accountNumber = "000123456789",
+        routingNumber = "110000000",
+        accountType = PaymentMethod.USBankAccount.USBankAccountType.CHECKING,
+        accountHolderType = PaymentMethod.USBankAccount.USBankAccountHolderType.INDIVIDUAL
+    ),
+    billingDetails = PaymentMethod.BillingDetails(name = "Jenny Rosen")
+)
+```
+</CodeGroup>
+
+---
+
+## Reading card details
+
+```kotlin
+val paymentMethod: PaymentMethod = // ... from API or intent
+val card = paymentMethod.card
+
+if (card != null) {
+    val summary = "${card.brand} ···· ${card.last4} (${card.expiryMonth}/${card.expiryYear})"
+    cardLabel.text = summary
+}
+```

@@ -1,0 +1,273 @@
+---
+title: "PaymentSheet"
+description: "Drop-in UI component that presents a bottom sheet to collect and process a customer's payment."
+---
+
+`PaymentSheet` is Stripe's prebuilt, customizable payment UI. It handles the entire checkout flow —
+collecting payment details, confirming the intent, and handling authentication — in a single
+bottom sheet.
+
+---
+
+## Creating a PaymentSheet
+
+Use `PaymentSheet.Builder` to create an instance. The builder must be called during `Activity`
+or `Fragment` initialization (before the view is fully created), because it registers an
+`ActivityResultLauncher` internally.
+
+<Tabs>
+  <Tab title="Activity">
+    ```kotlin
+    class CheckoutActivity : AppCompatActivity() {
+        private lateinit var paymentSheet: PaymentSheet
+
+        override fun onCreate(savedInstanceState: Bundle?) {
+            super.onCreate(savedInstanceState)
+            paymentSheet = PaymentSheet.Builder(::onPaymentResult).build(this)
+        }
+
+        private fun onPaymentResult(result: PaymentSheetResult) { /* ... */ }
+    }
+    ```
+  </Tab>
+  <Tab title="Fragment">
+    ```kotlin
+    class CheckoutFragment : Fragment() {
+        private lateinit var paymentSheet: PaymentSheet
+
+        override fun onCreate(savedInstanceState: Bundle?) {
+            super.onCreate(savedInstanceState)
+            paymentSheet = PaymentSheet.Builder(::onPaymentResult).build(this)
+        }
+    }
+    ```
+  </Tab>
+  <Tab title="Compose">
+    ```kotlin
+    @Composable
+    fun CheckoutScreen() {
+        val paymentSheet = remember { PaymentSheet.Builder(::onPaymentResult) }.build()
+        // ...
+    }
+    ```
+  </Tab>
+</Tabs>
+
+<Note>
+  The old `PaymentSheet(activity, callback)` constructor is deprecated. Use
+  `PaymentSheet.Builder(callback).build(activity)` instead.
+</Note>
+
+---
+
+## Presenting PaymentSheet
+
+### presentWithPaymentIntent
+
+Present the sheet to collect and confirm a payment.
+
+```kotlin
+paymentSheet.presentWithPaymentIntent(
+    paymentIntentClientSecret = "pi_..._secret_...",
+    configuration = PaymentSheet.Configuration(
+        merchantDisplayName = "My Shop"
+    )
+)
+```
+
+<ParamField path="paymentIntentClientSecret" type="String" required>
+  The `client_secret` of the `PaymentIntent` created on your server.
+</ParamField>
+
+<ParamField path="configuration" type="PaymentSheet.Configuration?">
+  Optional configuration. When omitted, sensible defaults are used.
+</ParamField>
+
+### presentWithSetupIntent
+
+Present the sheet to save a payment method for future use.
+
+```kotlin
+paymentSheet.presentWithSetupIntent(
+    setupIntentClientSecret = "seti_..._secret_..."
+)
+```
+
+<ParamField path="setupIntentClientSecret" type="String" required>
+  The `client_secret` of the `SetupIntent` created on your server.
+</ParamField>
+
+<ParamField path="configuration" type="PaymentSheet.Configuration?">
+  Optional configuration.
+</ParamField>
+
+### presentWithIntentConfiguration
+
+Use a deferred (server-side) intent creation flow where the intent is created only after the
+customer confirms.
+
+```kotlin
+paymentSheet.presentWithIntentConfiguration(
+    intentConfiguration = PaymentSheet.IntentConfiguration(
+        mode = PaymentSheet.IntentConfiguration.Mode.Payment(
+            amount = 5000,
+            currency = "usd"
+        )
+    )
+)
+```
+
+<ParamField path="intentConfiguration" type="PaymentSheet.IntentConfiguration" required>
+  Describes the payment or setup intent that will be created server-side on confirmation.
+</ParamField>
+
+<ParamField path="configuration" type="PaymentSheet.Configuration?">
+  Optional configuration.
+</ParamField>
+
+---
+
+## PaymentSheet.Configuration
+
+```kotlin
+PaymentSheet.Configuration(
+    merchantDisplayName = "My Shop",
+    customer = PaymentSheet.CustomerConfiguration(id = "cus_...", ephemeralKeySecret = "ek_..."),
+    googlePay = PaymentSheet.GooglePayConfiguration(
+        environment = PaymentSheet.GooglePayConfiguration.Environment.Test,
+        countryCode = "US"
+    ),
+    allowsDelayedPaymentMethods = true,
+    primaryButtonLabel = "Subscribe"
+)
+```
+
+Use `PaymentSheet.Configuration.Builder` for Java or when setting many optional fields:
+
+```kotlin
+val config = PaymentSheet.Configuration.Builder("My Shop")
+    .customer(customerConfig)
+    .googlePay(googlePayConfig)
+    .allowsDelayedPaymentMethods(true)
+    .build()
+```
+
+<ParamField path="merchantDisplayName" type="String" required>
+  Your customer-facing business name. Defaults to the name of your app if not provided.
+</ParamField>
+
+<ParamField path="customer" type="PaymentSheet.CustomerConfiguration?">
+  When set, the sheet displays previously saved payment methods for this customer.
+</ParamField>
+
+<ParamField path="googlePay" type="PaymentSheet.GooglePayConfiguration?">
+  When set, Google Pay is offered as a payment option.
+</ParamField>
+
+<ParamField path="defaultBillingDetails" type="PaymentSheet.BillingDetails?">
+  Pre-populates billing detail form fields. If
+  `billingDetailsCollectionConfiguration.attachDefaultsToPaymentMethod` is `true`, these values
+  are attached even when not collected by the UI.
+</ParamField>
+
+<ParamField path="shippingDetails" type="AddressDetails?">
+  Pre-populates shipping fields. When `name` and `line1` are set, the values are also attached to
+  the `PaymentIntent` during confirmation. Used to display a "Billing same as shipping" checkbox.
+</ParamField>
+
+<ParamField path="allowsDelayedPaymentMethods" type="Boolean">
+  When `true`, payment methods that don't immediately move money (e.g. SEPA, ACH) are shown.
+  Defaults to `false`. Make sure your integration listens to webhooks for payment notifications.
+</ParamField>
+
+<ParamField path="allowsPaymentMethodsRequiringShippingAddress" type="Boolean">
+  When `true`, payment methods that require a shipping address (e.g. Afterpay, Affirm) are shown.
+  Defaults to `false`.
+</ParamField>
+
+<ParamField path="appearance" type="PaymentSheet.Appearance">
+  Customises colors, shapes, typography, and the primary button. See the Appearance docs for
+  full details.
+</ParamField>
+
+<ParamField path="primaryButtonLabel" type="String?">
+  Override the label on the primary call-to-action button. Stripe provides appropriate defaults
+  when this is not set.
+</ParamField>
+
+<ParamField path="billingDetailsCollectionConfiguration" type="BillingDetailsCollectionConfiguration">
+  Controls which billing detail fields are collected. Defaults to `automatic` for all fields.
+</ParamField>
+
+<ParamField path="preferredNetworks" type="List<CardBrand>">
+  Ordered list of preferred co-branded card networks. The first matching network is used. Stripe
+  selects the network when no match is found.
+</ParamField>
+
+<ParamField path="paymentMethodOrder" type="List<String>">
+  Override the display order of payment methods. Omitted types are appended automatically by
+  Stripe after the specified ones.
+</ParamField>
+
+---
+
+## PaymentSheet.CustomerConfiguration
+
+Enables saved payment methods for a returning customer.
+
+```kotlin
+PaymentSheet.CustomerConfiguration(
+    id = "cus_...",
+    ephemeralKeySecret = "ek_..."
+)
+```
+
+<ParamField path="id" type="String" required>
+  The Stripe Customer object ID.
+</ParamField>
+
+<ParamField path="ephemeralKeySecret" type="String" required>
+  A short-lived token granting the SDK access to the customer's saved payment methods.
+</ParamField>
+
+<Note>
+  You can also use `PaymentSheet.CustomerConfiguration.createWithCustomerSession(id, clientSecret)`
+  when integrating with Customer Sessions.
+</Note>
+
+---
+
+## PaymentSheet.GooglePayConfiguration
+
+```kotlin
+PaymentSheet.GooglePayConfiguration(
+    environment = PaymentSheet.GooglePayConfiguration.Environment.Test,
+    countryCode = "US",
+    currencyCode = "USD"
+)
+```
+
+<ParamField path="environment" type="GooglePayConfiguration.Environment" required>
+  `Environment.Production` or `Environment.Test`.
+</ParamField>
+
+<ParamField path="countryCode" type="String" required>
+  Two-letter ISO 3166 country code for your business, e.g. `"US"`.
+</ParamField>
+
+<ParamField path="currencyCode" type="String?">
+  Three-letter ISO 4217 currency code, e.g. `"USD"`. Required when processing a `SetupIntent`.
+</ParamField>
+
+<ParamField path="amount" type="Long?">
+  Optional amount (in smallest currency unit) to display in the Google Pay sheet.
+</ParamField>
+
+<ParamField path="label" type="String?">
+  Optional label displayed alongside the amount.
+</ParamField>
+
+<ParamField path="buttonType" type="GooglePayConfiguration.ButtonType">
+  The Google Pay button type. Defaults to `ButtonType.Pay`. Options: `Buy`, `Book`,
+  `Checkout`, `Donate`, `Order`, `Pay`, `Subscribe`, `Plain`.
+</ParamField>

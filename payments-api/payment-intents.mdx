@@ -1,0 +1,234 @@
+---
+title: "PaymentIntents"
+description: "Confirm and retrieve PaymentIntents on Android using the Stripe SDK's PaymentLauncher or low-level Stripe client."
+---
+
+A `PaymentIntent` tracks the lifecycle of a payment from creation on your server through confirmation and authentication on the client. It handles complex flows like 3D Secure automatically.
+
+## Flow
+
+<Steps>
+  <Step title="Create a PaymentIntent on your server">
+    Call the Stripe API from your backend to create a `PaymentIntent`. Return its `client_secret` to your Android app — never embed your secret key in the app.
+  </Step>
+  <Step title="Collect payment details in your app">
+    Use `CardInputWidget`, `CardFormView`, or your own UI to collect card details and build `PaymentMethodCreateParams`.
+  </Step>
+  <Step title="Confirm the PaymentIntent on the client">
+    Pass the `client_secret` and payment details to `PaymentLauncher.confirm()` or `stripe.confirmPayment()`. The SDK handles any required authentication (3D Secure) automatically.
+  </Step>
+  <Step title="Handle the result">
+    Inspect the `PaymentResult` or `PaymentIntentResult` to determine whether the payment succeeded, was canceled, or failed.
+  </Step>
+</Steps>
+
+## Confirming with PaymentLauncher (recommended)
+
+`PaymentLauncher` is the preferred API for confirming intents. It uses the `ActivityResult` API, so you must create the launcher before `Activity#onCreate()` returns.
+
+```kotlin
+import com.stripe.android.payments.paymentlauncher.PaymentLauncher
+import com.stripe.android.payments.paymentlauncher.PaymentResult
+
+class CheckoutActivity : ComponentActivity() {
+
+    private lateinit var paymentLauncher: PaymentLauncher
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        paymentLauncher = PaymentLauncher.create(
+            activity = this,
+            publishableKey = "pk_test_...",
+            stripeAccountId = null,
+            callback = ::onPaymentResult
+        )
+    }
+
+    private fun confirmPayment(params: ConfirmPaymentIntentParams) {
+        paymentLauncher.confirm(params)
+    }
+
+    private fun onPaymentResult(paymentResult: PaymentResult) {
+        when (paymentResult) {
+            is PaymentResult.Completed -> {
+                // Payment succeeded
+            }
+            is PaymentResult.Failed -> {
+                val error = paymentResult.throwable
+                // Show error to user
+            }
+            is PaymentResult.Canceled -> {
+                // User canceled
+            }
+        }
+    }
+}
+```
+
+For Jetpack Compose, use `rememberPaymentLauncher`:
+
+```kotlin
+import com.stripe.android.payments.paymentlauncher.rememberPaymentLauncher
+
+@Composable
+fun CheckoutScreen() {
+    val paymentLauncher = rememberPaymentLauncher(
+        publishableKey = "pk_test_...",
+        callback = { result ->
+            when (result) {
+                is PaymentResult.Completed -> { /* success */ }
+                is PaymentResult.Failed -> { /* error */ }
+                is PaymentResult.Canceled -> { /* canceled */ }
+            }
+        }
+    )
+
+    Button(onClick = {
+        paymentLauncher.confirm(confirmParams)
+    }) {
+        Text("Pay")
+    }
+}
+```
+
+## Confirming with the Stripe class
+
+If you need direct access to the legacy `Stripe` client, use `stripe.confirmPayment()`. This method works the same way as `PaymentLauncher.confirm()` but returns via `onActivityResult`.
+
+```kotlin
+stripe.confirmPayment(
+    activity = this,
+    confirmPaymentIntentParams = ConfirmPaymentIntentParams.createWithPaymentMethodCreateParams(
+        paymentMethodCreateParams = PaymentMethodCreateParams.create(card),
+        clientSecret = clientSecret
+    )
+)
+```
+
+Override `onActivityResult` to handle the result:
+
+```kotlin
+override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+    super.onActivityResult(requestCode, resultCode, data)
+
+    stripe.onPaymentResult(requestCode, data, object : ApiResultCallback<PaymentIntentResult> {
+        override fun onSuccess(result: PaymentIntentResult) {
+            val paymentIntent = result.intent
+            when (paymentIntent.status) {
+                StripeIntent.Status.Succeeded -> { /* payment complete */ }
+                StripeIntent.Status.RequiresAction -> { /* needs more action */ }
+                else -> { /* other status */ }
+            }
+        }
+        override fun onError(e: Exception) {
+            // handle StripeException
+        }
+    })
+}
+```
+
+## Building ConfirmPaymentIntentParams
+
+`ConfirmPaymentIntentParams` has several factory methods depending on what payment details you have.
+
+<Tabs>
+  <Tab title="With a new PaymentMethod">
+    Use this when you are creating the payment method inline during confirmation.
+
+    ```kotlin
+    val card = PaymentMethodCreateParams.Card.Builder()
+        .setNumber("4242424242424242")
+        .setExpiryMonth(12)
+        .setExpiryYear(2026)
+        .setCvc("123")
+        .build()
+
+    val params = ConfirmPaymentIntentParams.createWithPaymentMethodCreateParams(
+        paymentMethodCreateParams = PaymentMethodCreateParams.create(card),
+        clientSecret = clientSecret,
+        savePaymentMethod = false
+    )
+    ```
+  </Tab>
+  <Tab title="With an existing PaymentMethod ID">
+    Use this when the customer is reusing a previously saved payment method.
+
+    ```kotlin
+    val params = ConfirmPaymentIntentParams.createWithPaymentMethodId(
+        paymentMethodId = "pm_...",
+        clientSecret = clientSecret,
+        savePaymentMethod = false
+    )
+    ```
+  </Tab>
+  <Tab title="With an already-attached PaymentMethod">
+    Use this when the PaymentIntent already has a PaymentMethod attached server-side.
+
+    ```kotlin
+    val params = ConfirmPaymentIntentParams.create(
+        clientSecret = clientSecret,
+        paymentMethodType = PaymentMethod.Type.Card
+    )
+    ```
+  </Tab>
+</Tabs>
+
+### Key fields on ConfirmPaymentIntentParams
+
+| Field | Type | Description |
+|---|---|---|
+| `clientSecret` | `String` | The PaymentIntent's client secret. **Required.** |
+| `paymentMethodId` | `String?` | ID of an existing PaymentMethod to attach. |
+| `paymentMethodCreateParams` | `PaymentMethodCreateParams?` | Params to create a new PaymentMethod inline. |
+| `returnUrl` | `String?` | URL or app URI scheme to redirect to after authentication. |
+| `savePaymentMethod` | `Boolean?` | Save this PaymentMethod to the associated Customer. |
+| `mandateData` | `MandateDataParams?` | Details about the Mandate to create (required for some payment methods). |
+| `mandateId` | `String?` | ID of an existing Mandate to use. |
+| `setupFutureUsage` | `SetupFutureUsage?` | `OnSession` or `OffSession` — signals intent to reuse the payment method. |
+| `shipping` | `ConfirmPaymentIntentParams.Shipping?` | Shipping address and contact details. |
+
+## Retrieving a PaymentIntent
+
+You can fetch a PaymentIntent by its client secret to check its current status.
+
+```kotlin
+// Async
+stripe.retrievePaymentIntent(
+    clientSecret = clientSecret,
+    callback = object : ApiResultCallback<PaymentIntent> {
+        override fun onSuccess(result: PaymentIntent) {
+            val status = result.status // e.g. StripeIntent.Status.Succeeded
+        }
+        override fun onError(e: Exception) { }
+    }
+)
+
+// Synchronous (call from a background thread)
+val paymentIntent = stripe.retrievePaymentIntentSynchronous(clientSecret)
+```
+
+## Handling next actions manually
+
+For manual confirmation flows (where your server confirms the PaymentIntent and you only need to handle the `next_action`), use `handleNextActionForPayment`:
+
+```kotlin
+stripe.handleNextActionForPayment(
+    activity = this,
+    clientSecret = clientSecret
+)
+```
+
+Or via `PaymentLauncher`:
+
+```kotlin
+paymentLauncher.handleNextActionForPaymentIntent(clientSecret)
+```
+
+## 3D Secure
+
+3D Secure authentication is handled automatically by the SDK when the PaymentIntent's `next_action` requires it. You do not need to implement any additional logic. The user is presented with a web view for authentication, and the result is returned to your `PaymentResult` or `PaymentIntentResult` callback.
+
+<Tip>
+  Test 3D Secure flows in test mode using Stripe's test card numbers. See the [Stripe testing docs](https://stripe.com/docs/testing#regulatory-cards) for the full list.
+</Tip>

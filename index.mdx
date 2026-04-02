@@ -1,97 +1,102 @@
 ---
-title: "Introduction"
-description: "Welcome to the new home for your documentation"
+title: "Stripe Android SDK"
+description: "Build excellent payment experiences in your Android app with Stripe's powerful and customizable SDK."
 ---
 
-## Setting up
+The Stripe Android SDK makes it quick and easy to collect payments, verify identities, and connect financial accounts in your Android app. Use prebuilt UI components out-of-the-box, or build fully custom experiences with the low-level API.
 
-Get your documentation site up and running in minutes.
-
-<Card
-  title="Start here"
-  icon="rocket"
-  href="/quickstart"
-  horizontal
->
-  Follow our three step quickstart guide.
-</Card>
-
-## Make it yours
-
-Design a docs site that looks great and empowers your users.
-
-<Columns cols={2}>
-  <Card
-    title="Edit locally"
-    icon="pen-to-square"
-    href="/development"
-  >
-    Edit your docs locally and preview them in real time.
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="bolt" href="/quickstart">
+    Add payments to your app in minutes with PaymentSheet
   </Card>
-  <Card
-    title="Customize your site"
-    icon="palette"
-    href="/essentials/settings"
-  >
-    Customize the design and colors of your site to match your brand.
+  <Card title="Installation" icon="download" href="/installation">
+    Requirements, Gradle configuration, and Compose compatibility
   </Card>
-    <Card
-    title="Set up navigation"
-    icon="map"
-    href="/essentials/navigation"
-  >
-    Organize your docs to help users find what they need and succeed with your product.
+  <Card title="Payment UI" icon="credit-card" href="/payment-ui/payment-sheet">
+    Prebuilt UI components: PaymentSheet, EmbeddedPaymentElement, CustomerSheet
   </Card>
-  <Card
-    title="API documentation"
-    icon="terminal"
-    href="/api-reference/introduction"
-  >
-    Auto-generate API documentation from OpenAPI specifications.
+  <Card title="Payments API" icon="code" href="/payments-api/overview">
+    Low-level API for PaymentIntents, SetupIntents, and PaymentMethods
   </Card>
-</Columns>
+  <Card title="Google Pay" icon="google" href="/payments-api/google-pay">
+    Accept Google Pay with GooglePayLauncher and GooglePayPaymentMethodLauncher
+  </Card>
+  <Card title="Financial Connections" icon="building-columns" href="/products/financial-connections">
+    Let users securely link their bank accounts
+  </Card>
+  <Card title="Identity" icon="id-card" href="/products/identity">
+    Verify user identities with document scanning and selfie capture
+  </Card>
+  <Card title="API Reference" icon="book" href="/api-reference/stripe">
+    Full reference for all public classes and methods
+  </Card>
+</CardGroup>
 
-## Create beautiful pages
+## What you can build
 
-Everything you need to create world-class documentation.
+<CardGroup cols={3}>
+  <Card title="Accept payments" icon="circle-dollar-to-slot">
+    Use PaymentSheet to collect card, Google Pay, and 100+ payment methods with a single integration
+  </Card>
+  <Card title="Save payment methods" icon="floppy-disk">
+    Let customers manage their saved cards with CustomerSheet
+  </Card>
+  <Card title="Custom checkout" icon="pen-ruler">
+    Build your own UI on top of PaymentIntents and the Stripe API
+  </Card>
+  <Card title="Bank account linking" icon="link">
+    Connect bank accounts for ACH payments and financial data access
+  </Card>
+  <Card title="Identity verification" icon="user-check">
+    Verify IDs and selfies to meet KYC and compliance requirements
+  </Card>
+  <Card title="Connect platforms" icon="sitemap">
+    Embed onboarding and payments dashboards for connected accounts
+  </Card>
+</CardGroup>
 
-<Columns cols={2}>
-  <Card
-    title="Write with MDX"
-    icon="pen-fancy"
-    href="/essentials/markdown"
-  >
-    Use MDX to style your docs pages.
-  </Card>
-  <Card
-    title="Code samples"
-    icon="code"
-    href="/essentials/code"
-  >
-    Add sample code to demonstrate how to use your product.
-  </Card>
-  <Card
-    title="Images"
-    icon="image"
-    href="/essentials/images"
-  >
-    Display images and other media.
-  </Card>
-  <Card
-    title="Reusable snippets"
-    icon="recycle"
-    href="/essentials/reusable-snippets"
-  >
-    Write once and reuse across your docs.
-  </Card>
-</Columns>
+## Get started
 
-## Need inspiration?
+<Steps>
+  <Step title="Add the dependency">
+    Add `stripe-android` to your app's `build.gradle`:
 
-<Card
-  title="See complete examples"
-  icon="stars"
-  href="https://mintlify.com/customers"
->
-  Browse our showcase of exceptional documentation sites.
-</Card>
+    ```groovy build.gradle
+    dependencies {
+        implementation 'com.stripe:stripe-android:23.2.0'
+    }
+    ```
+  </Step>
+  <Step title="Initialize the SDK">
+    Initialize Stripe with your publishable key, typically in your `Application` class or before first use:
+
+    ```kotlin
+    PaymentConfiguration.init(context, "pk_test_your_publishable_key")
+    ```
+  </Step>
+  <Step title="Present PaymentSheet">
+    Collect payment details and confirm the payment in one step:
+
+    ```kotlin
+    val paymentSheet = PaymentSheet(activity) { result ->
+        when (result) {
+            is PaymentSheetResult.Completed -> handleSuccess()
+            is PaymentSheetResult.Canceled -> handleCanceled()
+            is PaymentSheetResult.Failed -> handleFailure(result.error)
+        }
+    }
+
+    paymentSheet.presentWithPaymentIntent(
+        paymentIntentClientSecret = "pi_xxx_secret_xxx",
+        configuration = PaymentSheet.Configuration(merchantDisplayName = "My Store")
+    )
+    ```
+  </Step>
+  <Step title="Handle the result">
+    The result callback fires when the sheet dismisses. On `Completed`, fulfill the order on your server by checking the PaymentIntent status via the Stripe API.
+  </Step>
+</Steps>
+
+<Tip>
+  Need help? Join the [Stripe Developer Discord](https://stripe.com/go/developer-chat) to chat live with Stripe engineers.
+</Tip>

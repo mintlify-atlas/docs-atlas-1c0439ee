@@ -1,0 +1,126 @@
+{
+  "projectType": "sdk-library",
+  "projectName": "Stripe Android SDK",
+  "projectDescription": "Official Android SDK for integrating Stripe payments, identity verification, financial connections, and embedded components into Android apps.",
+  "theme": "luma",
+  "primaryColor": "#543cfc",
+  "lightColor": "#a494fc",
+  "darkColor": "#041424",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "installation"
+            ]
+          },
+          {
+            "group": "Payment UI",
+            "pages": [
+              "payment-ui/payment-sheet",
+              "payment-ui/embedded-payment-element",
+              "payment-ui/customer-sheet",
+              "payment-ui/customization"
+            ]
+          },
+          {
+            "group": "Payments API",
+            "pages": [
+              "payments-api/overview",
+              "payments-api/payment-intents",
+              "payments-api/setup-intents",
+              "payments-api/payment-methods",
+              "payments-api/google-pay"
+            ]
+          },
+          {
+            "group": "Products",
+            "pages": [
+              "products/financial-connections",
+              "products/identity",
+              "products/connect",
+              "products/card-scan"
+            ]
+          },
+          {
+            "group": "Guides",
+            "pages": [
+              "guides/3d-secure",
+              "guides/localization",
+              "guides/security",
+              "guides/migration"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Core Classes",
+            "pages": [
+              "api-reference/stripe",
+              "api-reference/payment-configuration",
+              "api-reference/payment-launcher"
+            ]
+          },
+          {
+            "group": "PaymentSheet",
+            "pages": [
+              "api-reference/payment-sheet",
+              "api-reference/flow-controller",
+              "api-reference/payment-sheet-result"
+            ]
+          },
+          {
+            "group": "Models",
+            "pages": [
+              "api-reference/payment-intent",
+              "api-reference/setup-intent",
+              "api-reference/payment-method"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "PaymentSheet — drop-in prebuilt payment UI that handles card collection and confirmation",
+    "EmbeddedPaymentElement — embeddable payment method list for custom checkout flows",
+    "CustomerSheet — prebuilt UI for managing saved payment methods",
+    "Stripe low-level API client for PaymentIntents, SetupIntents, and PaymentMethods",
+    "Google Pay integration via GooglePayPaymentMethodLauncher and GooglePayLauncher",
+    "Native 3D Secure (SCA) authentication support",
+    "FinancialConnections — bank account linking and verification",
+    "StripeIdentity — identity document verification",
+    "Stripe Connect embedded components (AccountOnboardingView, PaymentsView)",
+    "StripeCardScan — ML-powered card number scanning",
+    "Jetpack Compose support throughout all UI components",
+    "40+ locale localizations",
+    "PCI-compliant card data handling"
+  ],
+  "publicApiSurface": [
+    "Stripe — main entry-point client class (payments-core)",
+    "PaymentConfiguration — SDK initialization with publishable key",
+    "PaymentSheet — prebuilt payment bottom sheet",
+    "PaymentSheet.FlowController — headless payment flow controller",
+    "EmbeddedPaymentElement — embeddable payment element",
+    "CustomerSheet — saved payment methods management sheet",
+    "CustomerAdapter — adapter interface for customer payment data",
+    "PaymentLauncher — payment confirmation launcher",
+    "GooglePayPaymentMethodLauncher — Google Pay integration",
+    "GooglePayLauncher — full Google Pay payment launcher",
+    "FinancialConnectionsSheet — bank account linking sheet",
+    "IdentityVerificationSheet — identity verification sheet",
+    "EmbeddedComponentManager — Stripe Connect embedded components",
+    "CardScanSheet — card scanning sheet",
+    "PaymentMethodCreateParams — parameters for creating payment methods",
+    "ConfirmPaymentIntentParams — parameters for confirming payment intents",
+    "ConfirmSetupIntentParams — parameters for confirming setup intents"
+  ]
+}

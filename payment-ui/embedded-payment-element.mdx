@@ -1,0 +1,233 @@
+---
+title: "EmbeddedPaymentElement"
+description: "Embed a payment method selector directly into your checkout screen, without a bottom sheet."
+---
+
+## Overview
+
+`EmbeddedPaymentElement` renders payment method selection inline inside your own checkout UI. Unlike `PaymentSheet`, it does not present a modal bottom sheet — instead, it exposes a `Content()` composable that you place anywhere in your layout.
+
+<CardGroup cols={2}>
+  <Card title="Use EmbeddedPaymentElement when" icon="check">
+    - You want the payment method list to live inside your own screen
+    - You need to control the layout around the payment selector
+    - You want to trigger confirmation from your own "Place order" button
+  </Card>
+  <Card title="Use PaymentSheet when" icon="arrow-right">
+    - You want the simplest possible integration
+    - A modal bottom-sheet UX is acceptable
+    - You don't need to customize the layout around the payment UI
+  </Card>
+</CardGroup>
+
+## How it works
+
+1. You create an `EmbeddedPaymentElement` using `EmbeddedPaymentElement.Builder` and `rememberEmbeddedPaymentElement` (Compose).
+2. You call `configure(intentConfiguration, configuration)` to load payment methods.
+3. You place `embeddedPaymentElement.Content()` in your Compose UI.
+4. The customer selects a payment method. You observe `paymentOption` to show the selection in your own button.
+5. When the customer taps your confirm button, you call `embeddedPaymentElement.confirm()`.
+6. The result is delivered to the `ResultCallback` you provided.
+
+## Integration
+
+<Steps>
+  <Step title="Create the EmbeddedPaymentElement">
+    Use `EmbeddedPaymentElement.Builder` inside a composable. You must provide a `CreateIntentCallback` — the SDK calls this after the customer confirms, so you can create and confirm the intent server-side.
+
+    ```kotlin CheckoutScreen.kt
+    import com.stripe.android.paymentelement.EmbeddedPaymentElement
+    import com.stripe.android.paymentelement.rememberEmbeddedPaymentElement
+    import com.stripe.android.paymentsheet.PaymentSheet
+
+    @Composable
+    fun CheckoutScreen() {
+        val embeddedPaymentElement = rememberEmbeddedPaymentElement(
+            builder = EmbeddedPaymentElement.Builder(
+                createIntentCallback = { paymentMethodId, shouldSavePaymentMethod ->
+                    // Create and confirm a PaymentIntent on your server
+                    val clientSecret = yourApi.createAndConfirmIntent(paymentMethodId)
+                    CreateIntentResult.Success(clientSecret)
+                },
+                resultCallback = EmbeddedPaymentElement.ResultCallback { result ->
+                    when (result) {
+                        is EmbeddedPaymentElement.Result.Completed -> { /* navigate to receipt */ }
+                        is EmbeddedPaymentElement.Result.Canceled  -> { /* handle cancel */ }
+                        is EmbeddedPaymentElement.Result.Failed    -> { /* result.error */ }
+                    }
+                }
+            )
+        )
+    }
+    ```
+
+    <Note>
+      `rememberEmbeddedPaymentElement` must be called unconditionally as part of your composable's initialization path — do not call it inside a conditional block or lambda.
+    </Note>
+  </Step>
+
+  <Step title="Configure with an IntentConfiguration">
+    Call `configure` with a `PaymentSheet.IntentConfiguration` describing the payment. Call this again whenever amount, currency, or other intent parameters change.
+
+    ```kotlin
+    LaunchedEffect(Unit) {
+        val result = embeddedPaymentElement.configure(
+            intentConfiguration = PaymentSheet.IntentConfiguration(
+                mode = PaymentSheet.IntentConfiguration.Mode.Payment(
+                    amount = 1099,
+                    currency = "usd"
+                )
+            ),
+            configuration = EmbeddedPaymentElement.Configuration.Builder("Example Store")
+                .googlePay(
+                    PaymentSheet.GooglePayConfiguration(
+                        environment = PaymentSheet.GooglePayConfiguration.Environment.Test,
+                        countryCode = "US"
+                    )
+                )
+                .build()
+        )
+
+        if (result is EmbeddedPaymentElement.ConfigureResult.Failed) {
+            // Handle configuration failure, e.g., show an error and retry
+            showError(result.error.message)
+        }
+    }
+    ```
+
+    `configure` returns a `ConfigureResult`. On failure, retry with exponential backoff — failures are often transient network errors.
+  </Step>
+
+  <Step title="Render the Content composable">
+    Place `embeddedPaymentElement.Content()` where you want the payment method list to appear in your layout.
+
+    ```kotlin
+    @Composable
+    fun CheckoutScreen() {
+        val embeddedPaymentElement = rememberEmbeddedPaymentElement(/* ... */)
+        val paymentOption by embeddedPaymentElement.paymentOption.collectAsState()
+
+        Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+            // Your order summary, shipping details, etc.
+            OrderSummary()
+
+            Spacer(Modifier.height(16.dp))
+
+            Text("Payment method", style = MaterialTheme.typography.titleMedium)
+            embeddedPaymentElement.Content()
+
+            Spacer(Modifier.weight(1f))
+
+            Button(
+                onClick = { embeddedPaymentElement.confirm() },
+                enabled = paymentOption != null,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Place order")
+            }
+        }
+    }
+    ```
+  </Step>
+
+  <Step title="Observe paymentOption">
+    `paymentOption` is a `StateFlow<PaymentOptionDisplayData?>`. Collect it to update your UI — for example, to show the selected card's label and icon next to your confirm button, or to enable/disable the button.
+
+    ```kotlin
+    val paymentOption by embeddedPaymentElement.paymentOption.collectAsState()
+
+    paymentOption?.let { option ->
+        // option.label — e.g. "···· 4242" or "Google Pay"
+        // option.iconPainter — composable Painter for the payment method icon
+        // option.mandateText — display near the confirm button if non-null (required for compliance)
+    }
+    ```
+
+    <Warning>
+      If `embeddedViewDisplaysMandateText` is set to `false` in your configuration, you must display `PaymentOptionDisplayData.mandateText` near your confirm button to comply with payment method regulations.
+    </Warning>
+  </Step>
+
+  <Step title="Confirm the payment">
+    When the customer taps your confirm button, call `confirm()`. The SDK processes the payment asynchronously and calls your `ResultCallback` when done.
+
+    ```kotlin
+    Button(onClick = { embeddedPaymentElement.confirm() }) {
+        Text("Place order")
+    }
+    ```
+  </Step>
+</Steps>
+
+## Result handling
+
+Your `ResultCallback` receives an `EmbeddedPaymentElement.Result`:
+
+| Result | Meaning |
+|---|---|
+| `EmbeddedPaymentElement.Result.Completed` | The customer completed the flow. Verify payment server-side before fulfilling the order. |
+| `EmbeddedPaymentElement.Result.Canceled` | The customer canceled (e.g., dismissed an authentication sheet). |
+| `EmbeddedPaymentElement.Result.Failed` | An error occurred. Inspect `result.error`. |
+
+## Configuration options
+
+Build a `EmbeddedPaymentElement.Configuration` using its `Builder`:
+
+```kotlin
+EmbeddedPaymentElement.Configuration.Builder("Merchant Name")
+    .customer(PaymentSheet.CustomerConfiguration(id = "cus_xxx", ephemeralKeySecret = "ek_xxx"))
+    .googlePay(PaymentSheet.GooglePayConfiguration(environment = ..., countryCode = "US"))
+    .allowsDelayedPaymentMethods(true)
+    .appearance(PaymentSheet.Appearance.Builder().build())
+    .paymentMethodOrder(listOf("card", "klarna"))
+    .embeddedViewDisplaysMandateText(true)
+    .formSheetAction(EmbeddedPaymentElement.FormSheetAction.Continue)
+    .build()
+```
+
+The configuration accepts the same core fields as `PaymentSheet.Configuration` (`customer`, `googlePay`, `defaultBillingDetails`, `shippingDetails`, `allowsDelayedPaymentMethods`, `allowsPaymentMethodsRequiringShippingAddress`, `appearance`, `preferredNetworks`, `paymentMethodOrder`, `externalPaymentMethods`). The following options are specific to `EmbeddedPaymentElement`:
+
+### embeddedViewDisplaysMandateText
+
+**Type:** `Boolean` — **Default:** `true`
+
+Controls whether the embedded view renders mandate text at the bottom for payment methods that require it. Set to `false` if you want to display `PaymentOptionDisplayData.mandateText` yourself in a custom location near the confirm button.
+
+### formSheetAction
+
+**Type:** `EmbeddedPaymentElement.FormSheetAction` — **Default:** `Continue`
+
+When a customer taps a payment method that requires additional fields (e.g., "Card"), a form sheet opens. `formSheetAction` controls what the sheet's button does:
+
+- `FormSheetAction.Continue` — the button says "Continue". The form sheet closes and the customer confirms back in your app.
+- `FormSheetAction.Confirm` — the button says "Pay" or "Setup". The SDK confirms the payment directly from the form sheet.
+
+### rowSelectionBehavior
+
+**Type:** `EmbeddedPaymentElement.RowSelectionBehavior` — **Default:** `RowSelectionBehavior.default()`
+
+Controls what happens when the customer taps a payment method row:
+
+- `RowSelectionBehavior.default()` — the row is selected, and the customer later taps your confirm button.
+- `RowSelectionBehavior.immediateAction { element -> ... }` — your callback fires immediately on selection. Use this to navigate back to checkout or auto-confirm.
+
+```kotlin
+.rowSelectionBehavior(
+    EmbeddedPaymentElement.RowSelectionBehavior.immediateAction { element ->
+        // Navigate back to checkout — the selection is already set
+        navController.navigate("checkout")
+    }
+)
+```
+
+## Persisting state across activities
+
+`EmbeddedPaymentElement.State` is a `Parcelable` that captures enough state to reconfigure the element instantly without a network round-trip. Save it when leaving the checkout screen and restore it when returning.
+
+```kotlin
+// Save
+val state = embeddedPaymentElement.state
+
+// Restore (before calling configure)
+embeddedPaymentElement.state = savedState
+```

@@ -1,0 +1,78 @@
+---
+title: "Installation"
+description: "Requirements, Gradle configuration, and available modules for the Stripe Android SDK."
+---
+
+## Requirements
+
+Before adding the SDK, confirm your project meets the minimum requirements:
+
+| Requirement | Minimum version |
+|---|---|
+| Android | 6.0 (API level 23) |
+| `compileSdkVersion` | 36 |
+| Android Gradle Plugin | 8.13.2 |
+| Gradle | 9.3.1 |
+| Kotlin | 2.3.10 |
+
+## Gradle configuration
+
+Add `stripe-android` to your module's `build.gradle` dependencies block:
+
+```groovy build.gradle
+dependencies {
+    implementation 'com.stripe:stripe-android:23.2.0'
+}
+```
+
+`stripe-android` bundles `payments-core` and `paymentsheet`, which is the right starting point for most apps. If you need a specific module only, see [Available modules](#available-modules) below.
+
+## Jetpack Compose compatibility
+
+`stripe-android` uses Jetpack Compose internally and is updated monthly. Your app must use a Compose UI version that is compatible with the SDK version you've chosen:
+
+| SDK version | Required Compose UI |
+|---|---|
+| 20.22.0 – 20.31.0 | 1.4.x |
+| 20.32.0 – 20.53.0 | 1.5.x |
+| 21.0.0 – 22.6.1 | 1.6.x, 1.7.x, or 1.8.x |
+| 22.7.0 – 22.8.1 | 1.9.x |
+| 23.0.0 – current | 1.10.x |
+
+<Tip>
+  Use the latest SDK version to get the newest Compose UI and avoid version conflicts with other libraries in your project.
+</Tip>
+
+## ProGuard / R8
+
+No manual ProGuard configuration is required. The SDK ships consumer ProGuard rules that are applied automatically when you build a release APK with R8 or ProGuard enabled.
+
+## Available modules
+
+Use the convenience artifact `stripe-android` for most integrations. If you want to reduce your APK size by including only specific functionality, reference the individual modules directly:
+
+| Artifact | Contents |
+|---|---|
+| `com.stripe:stripe-android` | `payments-core` + `paymentsheet` (recommended starting point) |
+| `com.stripe:payments-core` | Core `Stripe` client, API models, PaymentIntent / SetupIntent |
+| `com.stripe:paymentsheet` | Prebuilt `PaymentSheet` UI |
+| `com.stripe:financial-connections` | Bank account linking for ACH and Financial Connections |
+| `com.stripe:identity` | Identity verification (document scan + selfie) |
+| `com.stripe:connect` | Stripe Connect embedded components |
+| `com.stripe:stripecardscan` | Camera-based card number scanning |
+
+All modules are published to Maven Central under the `com.stripe` group ID. Specify the version explicitly for each module you add.
+
+```groovy build.gradle
+dependencies {
+    // Core client only — no PaymentSheet UI
+    implementation 'com.stripe:payments-core:23.2.0'
+
+    // Financial Connections (bank account linking)
+    implementation 'com.stripe:financial-connections:23.2.0'
+}
+```
+
+<Note>
+  When mixing individual modules, use the same version for all of them to avoid compatibility issues.
+</Note>
